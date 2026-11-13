@@ -2063,22 +2063,34 @@ function formatSecondsToKorean(totalSeconds) {
  * [설계 의도] 년도별 모의고사 상세 분석 모달 오픈
  */
 function openYearlyModal(item) {
+    // 상세 리포트 데이터 임시 저장 - 이게 없으면 상세화면을 열 수 없으므로 실패 시 이동을 포기합니다.
     try {
-        // 상세 리포트 데이터 임시 저장
         localStorage.setItem('selected_history_item', JSON.stringify(item));
-        // 비교 분석용 전체 연습 이력 목록 전달
-        if (HistoryState && HistoryState.yearlyExamHistory) {
-            localStorage.setItem('selected_history_list', JSON.stringify(HistoryState.yearlyExamHistory));
-        }
-        // OMR 클릭 시 대시보드(일반 퀴즈) 이력까지 함께 비교할 수 있도록 전달
-        if (HistoryState && Array.isArray(HistoryState.allLogs)) {
-            localStorage.setItem('selected_quiz_logs', JSON.stringify(HistoryState.allLogs));
-        }
-        // 상세분석 성적표 화면으로 현재 탭에서 리다이렉트
-        window.location.href = '../exam_mock/yearly_result.html?from_history=true';
     } catch (e) {
         console.error("Yearly modal redirect failed:", e);
+        alert('상세 리포트를 여는 데 실패했습니다. 브라우저 저장공간이 가득 찼을 수 있습니다.');
+        return;
     }
+
+    // 비교 분석용 데이터(전체 연습 이력/일반 퀴즈 이력)는 퀴즈 이력이 누적될수록 용량이 커져
+    // localStorage 저장 한도(QuotaExceededError)를 넘기기도 합니다. 소비하는 쪽(yearly_exam.js)이
+    // 빈 배열을 정상 폴백으로 처리하므로, 저장 실패해도 비교 기능만 빠질 뿐 핵심 이동은 막지 않습니다.
+    try {
+        localStorage.setItem('selected_history_list', JSON.stringify((HistoryState && HistoryState.yearlyExamHistory) || []));
+    } catch (e) {
+        console.warn("[경고] 비교 분석용 모의고사 이력 저장 실패(용량 초과 등). 비교 없이 진행합니다.", e);
+        try { localStorage.setItem('selected_history_list', '[]'); } catch (e2) { /* 무시 */ }
+    }
+
+    try {
+        localStorage.setItem('selected_quiz_logs', JSON.stringify((HistoryState && Array.isArray(HistoryState.allLogs)) ? HistoryState.allLogs : []));
+    } catch (e) {
+        console.warn("[경고] 비교 분석용 일반 퀴즈 이력 저장 실패(용량 초과 등). 비교 없이 진행합니다.", e);
+        try { localStorage.setItem('selected_quiz_logs', '[]'); } catch (e2) { /* 무시 */ }
+    }
+
+    // 상세분석 성적표 화면으로 현재 탭에서 리다이렉트
+    window.location.href = '../exam_mock/yearly_result.html?from_history=true';
 }
 
 /**
