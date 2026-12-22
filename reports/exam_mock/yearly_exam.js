@@ -247,6 +247,39 @@ function initPracticePage() {
     startYearlyExam(year, isNewTrend, trendSubject);
 }
 
+/**
+ * [설계 의도] 결과 화면의 비교 분석(누적 답안 이력, 오답 재발 추적, 과거 풀이 목록)에 쓰는 이력 캐시.
+ * 예전에는 학습 이력 화면이 전체 이력을 localStorage로 넘겨줬지만, 퀴즈 이력이 쌓이면
+ * 저장 한도(QuotaExceededError)를 넘겨 비교 데이터가 통째로 빠지고, 진입 경로에 따라 빈 값이
+ * 넘어오거나 클릭 이후의 풀이가 반영되지 않는 문제가 있었습니다. 그래서 결과 화면이 열릴 때
+ * 서버에서 직접 최신 이력을 받아 이 캐시에 채운 뒤 렌더링합니다.
+ */
+const ResultCompareData = { historyList: [], quizLogs: [] };
+
+function loadResultCompareData() {
+    // /api/quiz/stats?subject=all 응답은 이 순서의 과목별 배열이며, logs 행에는 subject 컬럼이 없어 직접 붙입니다.
+    const STATS_SUBJECT_ORDER = ['DB', 'SE', 'PM', 'SA', 'SC'];
+
+    const historyPromise = fetch('/api/yearly-exam/history')
+        .then(res => res.ok ? res.json() : [])
+        .catch(() => []);
+    const statsPromise = fetch('/api/quiz/stats?subject=all')
+        .then(res => res.ok ? res.json() : [])
+        .catch(() => []);
+
+    // 비교 데이터는 부가 기능이므로 실패해도 빈 배열로 두고 결과 화면 렌더링은 계속 진행합니다.
+    return Promise.all([historyPromise, statsPromise]).then(([historyList, statsList]) => {
+        ResultCompareData.historyList = Array.isArray(historyList) ? historyList : [];
+        const logs = [];
+        (Array.isArray(statsList) ? statsList : []).forEach((data, idx) => {
+            ((data && data.logs) || []).forEach(log => {
+                logs.push({ ...log, subject: STATS_SUBJECT_ORDER[idx] });
+            });
+        });
+        ResultCompareData.quizLogs = logs;
+    });
+}
+
 function initResultPage() {
     const urlParams = new URLSearchParams(window.location.search);
     const fromHistory = urlParams.get('from_history') === 'true';
@@ -263,13 +296,15 @@ function initResultPage() {
         try {
             const item = JSON.parse(rawItem);
 
-            // 기출문제 정보 비동기 로딩 API 호출
-            fetch(`/api/yearly-exam/questions?year=${item.exam_year}`)
+            // 기출문제 정보 + 비교 분석용 이력을 병렬로 비동기 로딩
+            const questionsPromise = fetch(`/api/yearly-exam/questions?year=${item.exam_year}`)
                 .then(res => {
                     if (!res.ok) throw new Error("문항 데이터 다운로드 실패");
                     return res.json();
-                })
-                .then(qList => {
+                });
+
+            Promise.all([questionsPromise, loadResultCompareData()])
+                .then(([qList]) => {
                     questions = qList || [];
 
                     // details 파싱
@@ -314,16 +349,22 @@ function initResultPage() {
             return;
         }
 
+        const handleRestoreError = (e) => {
+            console.error("결과 복원 에러:", e);
+            alert("결과 상세 분석 데이터를 로드하는 중 오류가 발생했습니다.");
+            window.location.href = 'yearly_exam.html';
+        };
+
         try {
             const result = JSON.parse(rawResult);
             questions = result.questions || [];
             qSeconds = (result.payload && result.payload.question_times) || Array.from({ length: questions.length }, () => 0);
 
-            renderResultReport(result.payload, result.practice_count, false);
+            loadResultCompareData()
+                .then(() => renderResultReport(result.payload, result.practice_count, false))
+                .catch(handleRestoreError);
         } catch (e) {
-            console.error("결과 복원 에러:", e);
-            alert("결과 상세 분석 데이터를 로드하는 중 오류가 발생했습니다.");
-            window.location.href = 'yearly_exam.html';
+            handleRestoreError(e);
         }
     }
 }
@@ -340,6 +381,7 @@ function loadYearlyExams() {
         })
         .then(data => {
             renderYearSelection(data);
+            switchExamViewMode(YearlyExamListState.viewMode);
             showScreen('selection-view');
         })
         .catch(err => {
@@ -352,6 +394,7 @@ function loadYearlyExams() {
                 last_attempt_at: null
             }));
             renderYearSelection(fallbackData);
+            switchExamViewMode(YearlyExamListState.viewMode);
             showScreen('selection-view');
         });
 }
@@ -485,6 +528,8 @@ function renderYearSelection(data) {
  */
 const YearlyExamListState = {
     rawData: [],       // /api/yearly-exams 원본 응답 (renderYearSelection에서 캐싱)
+    viewMode: 'list',  // 화면 진입 시 기본 보기는 리스트. 동기화 후 재조회 시에도 사용자가 고른 보기를 유지
+
     sortKey: 'lastAttempt',
     sortOrder: 'asc',
 };
@@ -519,6 +564,7 @@ function switchExamViewMode(mode) {
     if (!cardBtn || !listBtn || !cardContainer || !listContainer) return;
 
     const isList = mode === 'list';
+    YearlyExamListState.viewMode = isList ? 'list' : 'card';
     cardBtn.classList.toggle('active', !isList);
     listBtn.classList.toggle('active', isList);
     cardContainer.style.display = isList ? 'none' : 'grid';
@@ -2360,7 +2406,7 @@ function renderRecurrenceAnswerComparison(item, detail) {
     const records = [];
 
     // 1) 모의고사 이력(기출) 수집
-    const yearlyHistory = parseJsonSafely(localStorage.getItem('selected_history_list'), []);
+    const yearlyHistory = ResultCompareData.historyList;
     yearlyHistory
         .filter(hist => String(hist.exam_year) === String(item.exam_year))
         .forEach(hist => {
@@ -2383,7 +2429,7 @@ function renderRecurrenceAnswerComparison(item, detail) {
         });
 
     // 2) 대시보드(일반 퀴즈) 이력 수집
-    const quizLogs = parseJsonSafely(localStorage.getItem('selected_quiz_logs'), []);
+    const quizLogs = ResultCompareData.quizLogs;
     quizLogs.forEach(log => {
         const logDateTs = new Date(log && log.created_at ? log.created_at : 0).getTime();
         if (Number.isNaN(logDateTs)) return;
@@ -2528,7 +2574,7 @@ function buildPastAttemptListForCard(item, maxCount = 10) {
     const currentDateTs = new Date(item.created_at || 0).getTime();
     const list = [];
 
-    const historyList = parseJsonSafely(localStorage.getItem('selected_history_list'), []);
+    const historyList = ResultCompareData.historyList;
     historyList.forEach(hist => {
         if (String(hist.id || '') === currentId) return;
 
@@ -2546,7 +2592,7 @@ function buildPastAttemptListForCard(item, maxCount = 10) {
         });
     });
 
-    const quizLogs = parseJsonSafely(localStorage.getItem('selected_quiz_logs'), []);
+    const quizLogs = ResultCompareData.quizLogs;
     quizLogs.forEach(log => {
         const ts = new Date(log && log.created_at ? log.created_at : 0).getTime();
         if (Number.isNaN(ts) || ts >= currentDateTs) return;
@@ -2600,8 +2646,8 @@ function getYearlyWrongRecurrenceInsight(item, details) {
         return fallback;
     };
 
-    const historyList = parseJsonSafely(localStorage.getItem('selected_history_list'), []);
-    const quizLogs = parseJsonSafely(localStorage.getItem('selected_quiz_logs'), []);
+    const historyList = ResultCompareData.historyList;
+    const quizLogs = ResultCompareData.quizLogs;
 
     const currentId = item.id;
     const currentYear = item.exam_year;
@@ -3696,13 +3742,8 @@ function viewHistoryDetail(element) {
         const itemStr = element.getAttribute('data-history');
         const item = JSON.parse(itemStr);
         localStorage.setItem('selected_history_item', JSON.stringify(item));
-        
-        // lhistory.html에서 클릭 시와 마찬가지로 전체 이력 목록을 함께 전달하여 비교 그래프 복원
-        if (window.currentHistoryList) {
-            localStorage.setItem('selected_history_list', JSON.stringify(window.currentHistoryList));
-        }
-        localStorage.setItem('selected_quiz_logs', '[]'); // 폴백용 빈 로그 세팅
-        
+        // 비교 분석용 이력은 결과 화면이 서버에서 직접 받아오므로(loadResultCompareData) 따로 넘기지 않습니다.
+
         window.location.href = `yearly_result.html?from_history=true`;
     } catch (e) {
         console.error("이력 상세 보기 리다이렉트 실패:", e);
