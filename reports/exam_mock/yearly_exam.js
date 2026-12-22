@@ -2372,12 +2372,6 @@ function renderRecurrenceAnswerComparison(item, detail) {
     const qNum = Number(detail.question_num);
     const qKey = `${item.exam_year}_${qNum}`;
 
-    const titleEl = document.getElementById('recurrence-compare-title');
-    if (titleEl) {
-        titleEl.innerHTML = `<i data-lucide="git-branch" style="color: var(--accent-violet); width: 14px; height: 14px;"></i> 누적 답안 이력(${qNum})`;
-        if (window.lucide) lucide.createIcons();
-    }
-
     const parseJsonSafely = (value, fallback) => {
         if (value === null || value === undefined) return fallback;
         if (typeof value === 'object') return value;
@@ -2479,6 +2473,21 @@ function renderRecurrenceAnswerComparison(item, detail) {
 
     // 시간순 정렬 (최신 -> 과거, 왼쪽에 최신이 오도록)
     records.sort((a, b) => b.dateTs - a.dateTs);
+
+    // 제목 오른쪽에 풀이 건수·정답률 요약 칩을 붙입니다. 정답률 색상은 80% 이상 초록, 50% 이상 주황, 그 미만 빨강입니다.
+    const titleEl = document.getElementById('recurrence-compare-title');
+    if (titleEl) {
+        const totalCount = records.length;
+        const correctCount = records.filter(r => r.isCorrect).length;
+        let summaryChip = '';
+        if (totalCount > 0) {
+            const rate = Math.round((correctCount / totalCount) * 100);
+            const rateColor = rate >= 80 ? 'var(--success)' : (rate >= 50 ? 'var(--warning)' : 'var(--error)');
+            summaryChip = `<span title="정답 ${correctCount} / 풀이 ${totalCount}" style="margin-left: auto; padding: 0.1rem 0.45rem; border-radius: 999px; background: rgba(148, 163, 184, 0.12); font-family: inherit; font-size: 0.68rem; font-weight: 500; color: var(--text-secondary); white-space: nowrap;">${totalCount}회 · 정답률 <b style="font-weight: 700; color: ${rateColor};">${rate}%</b></span>`;
+        }
+        titleEl.innerHTML = `<i data-lucide="git-branch" style="color: var(--accent-violet); width: 14px; height: 14px;"></i> 누적 답안 이력(${qNum})${summaryChip}`;
+        if (window.lucide) lucide.createIcons();
+    }
 
     // 현재 항목만 존재할 경우에도 안내 카드를 노출해 사용자가 히스토리 부재를 인지할 수 있도록 합니다.
     box.style.display = 'block';
