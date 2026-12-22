@@ -8,10 +8,12 @@ analytics/input 폴더에 있는 Postgres CSV 덤프를 로컬 SQLite(jolly_cars
    기존 행을 모두 지우고 CSV 내용으로 다시 채웁니다.)
 """
 import csv
+import os
 import sqlite3
 import sys
 
-csv.field_size_limit(sys.maxsize)
+# Windows에서는 sys.maxsize가 C long 범위를 넘어 OverflowError가 나므로 32비트 최대값을 씁니다.
+csv.field_size_limit(2**31 - 1)
 
 DB_PATH = "reports/exam_db/jolly_carson.db"
 INPUT_DIR = "analytics/input"
@@ -26,6 +28,7 @@ UPSERT_TABLES = [
 
 # 부모(참조되는) 테이블부터 순서대로 재적재합니다.
 REPLACE_TABLES = [
+    ("exam_scope_topics", "exam_scope_topics_rows.csv"),
     ("vocab_topics", "vocab_topics_rows.csv"),
     ("vocab_terms", "vocab_terms_rows.csv"),
     ("vocab_srs_state", "vocab_srs_state_rows.csv"),
@@ -92,12 +95,23 @@ def replace_table(cur, table, filename):
     return len(values)
 
 
+def csv_exists(filename):
+    # [설계 의도] 매번 모든 테이블을 내려받지는 않으므로, 이번에 넣지 않은 CSV는 건너뛰고 해당 테이블은 그대로 둡니다.
+    # (예전에는 파일 하나만 없어도 예외로 중단되어, 커밋 전이라 다른 테이블 반영까지 모두 취소됐습니다.)
+    if os.path.exists(f"{INPUT_DIR}/{filename}"):
+        return True
+    print(f"  - {filename} 없음: 건너뜁니다.")
+    return False
+
+
 def main():
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
 
     print("=== UPSERT ===")
     for table, filename, pk in UPSERT_TABLES:
+        if not csv_exists(filename):
+            continue
         before = cur.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         n = upsert_table(cur, table, filename, pk)
         after = cur.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
@@ -105,6 +119,8 @@ def main():
 
     print("=== FULL REPLACE ===")
     for table, filename in REPLACE_TABLES:
+        if not csv_exists(filename):
+            continue
         before = cur.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         n = replace_table(cur, table, filename)
         after = cur.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
