@@ -580,6 +580,12 @@ function renderCard(idx) {
     document.getElementById('card-concept-tag').textContent = conceptTag;
     document.getElementById('card-importance-tag').innerHTML = getImportanceBadgeHtml(quiz.importance);
 
+    // 다음 해 개념 출제 확률 칩 - 카드가 같은 문항으로 다시 그려질 때(보기 선택 등)는 펼침 상태를 유지하기 위해 새로 그리지 않습니다.
+    const forecastChip = document.getElementById('card-forecast-chip');
+    if (typeof ConceptForecast !== 'undefined' && forecastChip && forecastChip.dataset.cfKey !== quiz.id) {
+        ConceptForecast.render(forecastChip, document.getElementById('card-forecast-detail'), year, num);
+    }
+
     // 본문 주입 (리치 에디터로 저장된 이미지 포함 HTML을 그대로 렌더링)
     document.getElementById('card-question-text').innerHTML = quiz.question;
 

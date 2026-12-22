@@ -590,6 +590,12 @@
             display: flex;
             align-items: center;
             gap: 0.6rem;
+            flex-wrap: wrap; /* 좁은 화면에서 출제 확률 칩이 넘치지 않고 다음 줄로 내려가도록 */
+        }
+
+        /* 출제 확률 상세 패널은 헤더 하단 여백(1.5rem) 바로 아래에 붙도록 위쪽 간격을 당깁니다. */
+        #current-q-forecast-detail {
+            margin-top: -0.75rem;
         }
 
         .subject-tag {

@@ -12,6 +12,7 @@
     <!-- Lucide Icons CDN -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="stylesheet" href="yearly_exam.css">
+    <link rel="stylesheet" href="../css/concept_forecast.css">
     <script src="../js/data/new_trend_mapping.js"></script>
 </head>
 
@@ -43,6 +44,7 @@
                         <div class="question-meta">
                             <span class="subject-tag" id="current-subject-tag">과목</span>
                             <span class="q-number-label" id="current-q-num-label">문항 번호</span>
+                            <span id="current-q-forecast-chip" style="display: none;"></span>
                         </div>
                         <div class="timer-container">
                             <div class="timer-box q-timer" title="현재 문제 풀이 시간">
@@ -55,6 +57,9 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- 다음 해 개념 출제 확률 상세 (칩을 누르면 펼쳐짐) -->
+                    <div class="cf-detail" id="current-q-forecast-detail" hidden></div>
 
                     <!-- 진행률 표시줄 -->
                     <div class="progress-container">
@@ -133,6 +138,7 @@
     </div>
 
     <!-- 비즈니스 로직 스크립트 -->
+    <script src="../js/concept_forecast.js"></script>
     <script src="yearly_exam.js"></script>
 </body>
 

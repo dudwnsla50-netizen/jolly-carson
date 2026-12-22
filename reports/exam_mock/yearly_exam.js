@@ -997,6 +997,12 @@ function renderQuestion() {
 
     document.getElementById('current-q-num-label').innerText = `${q.question_num}번 문항`;
 
+    // 다음 해 개념 출제 확률 칩 - 같은 문항을 다시 그릴 때(보기 선택 등)는 펼침 상태를 유지하기 위해 새로 그리지 않습니다.
+    const forecastChip = document.getElementById('current-q-forecast-chip');
+    if (typeof ConceptForecast !== 'undefined' && forecastChip && forecastChip.dataset.cfKey !== `${q.year}_${q.question_num}`) {
+        ConceptForecast.render(forecastChip, document.getElementById('current-q-forecast-detail'), q.year, q.question_num);
+    }
+
     // 신규 기출 뱃지 처리 (window.NEW_TREND_MAPPING 캐시 또는 q.is_new_trend 검출)
     const isNewTrend = (q.is_new_trend === 1) || (window.NEW_TREND_MAPPING && window.NEW_TREND_MAPPING[`${q.year}_${q.question_num}`] === 1);
     const newTrendBadge = isNewTrend ? `<span class="new-trend-badge" style="background: linear-gradient(135deg, #ec4899 0%, #db2777 100%); color: #ffffff; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.72rem; font-weight: 800; margin-right: 0.5rem; display: inline-block; vertical-align: middle; box-shadow: 0 2px 4px rgba(236, 72, 153, 0.3);">✨ 신규 기출</span>` : '';

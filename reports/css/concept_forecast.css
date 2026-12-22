@@ -1,0 +1,120 @@
+/*
+ * [설계 의도] 문항 풀이 화면(오답복습, 모의고사)에 붙는 "다음 해 개념 출제 확률" 칩과 상세 패널 공용 스타일.
+ * 두 화면의 테마 변수(--success, --warning, --text-secondary 등)를 그대로 따르되, 변수가 없는 화면에서도
+ * 깨지지 않도록 fallback 색상을 함께 둡니다. 모바일에서는 hover 툴팁이 동작하지 않으므로 칩을 탭하면
+ * 상세 패널이 칩 아래에 전체 폭으로 펼쳐지는 방식을 씁니다.
+ */
+.cf-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.5rem;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.12);
+    color: var(--text-secondary, #9ca3af);
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.cf-chip:hover,
+.cf-chip[aria-expanded="true"] {
+    background: rgba(148, 163, 184, 0.2);
+    border-color: rgba(148, 163, 184, 0.45);
+}
+
+.cf-chip b {
+    font-weight: 700;
+}
+
+.cf-chip .cf-caret {
+    font-size: 0.6rem;
+    opacity: 0.7;
+    transition: transform 0.15s;
+}
+
+.cf-chip[aria-expanded="true"] .cf-caret {
+    transform: rotate(180deg);
+}
+
+.cf-level-high { color: var(--success, #10b981); }
+.cf-level-mid { color: var(--warning, #f59e0b); }
+.cf-level-low { color: var(--text-muted, #6b7280); }
+
+.cf-detail {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0 0 0.9rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 8px;
+    background: rgba(148, 163, 184, 0.07);
+    font-size: 0.75rem;
+    color: var(--text-secondary, #9ca3af);
+}
+
+.cf-detail[hidden] {
+    display: none;
+}
+
+.cf-detail-title {
+    margin-bottom: 0.4rem;
+    font-size: 0.7rem;
+    color: var(--text-muted, #6b7280);
+}
+
+.cf-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.3rem 0;
+    border-top: 1px dashed rgba(148, 163, 184, 0.2);
+}
+
+.cf-row:first-of-type {
+    border-top: none;
+}
+
+.cf-row-name {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-primary, inherit);
+}
+
+.cf-row-stats {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.cf-row-stats b {
+    font-weight: 700;
+}
+
+/* 좁은 화면에서는 개념명을 말줄임하면 정보가 사라지므로, 이름을 줄바꿈해 전부 보여주고 수치는 다음 줄로 내립니다. */
+@media (max-width: 600px) {
+    .cf-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.1rem;
+    }
+
+    .cf-row-name {
+        white-space: normal;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+    }
+
+    .cf-row-stats {
+        white-space: normal;
+    }
+}
