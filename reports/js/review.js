@@ -580,7 +580,7 @@ function renderCard(idx) {
     document.getElementById('card-concept-tag').textContent = conceptTag;
     document.getElementById('card-importance-tag').innerHTML = getImportanceBadgeHtml(quiz.importance);
 
-    // 다음 해 개념 출제 확률 칩 - 카드가 같은 문항으로 다시 그려질 때(보기 선택 등)는 펼침 상태를 유지하기 위해 새로 그리지 않습니다.
+    // 다음 해 출제 확률 칩(공식 개념·세부 주제) - 카드가 같은 문항으로 다시 그려질 때(보기 선택 등)는 펼침 상태를 유지하기 위해 새로 그리지 않습니다.
     const forecastChip = document.getElementById('card-forecast-chip');
     if (typeof ConceptForecast !== 'undefined' && forecastChip && forecastChip.dataset.cfKey !== quiz.id) {
         ConceptForecast.render(forecastChip, document.getElementById('card-forecast-detail'), year, num);

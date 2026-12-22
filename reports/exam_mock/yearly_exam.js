@@ -997,7 +997,7 @@ function renderQuestion() {
 
     document.getElementById('current-q-num-label').innerText = `${q.question_num}번 문항`;
 
-    // 다음 해 개념 출제 확률 칩 - 같은 문항을 다시 그릴 때(보기 선택 등)는 펼침 상태를 유지하기 위해 새로 그리지 않습니다.
+    // 다음 해 출제 확률 칩(공식 개념·세부 주제) - 같은 문항을 다시 그릴 때(보기 선택 등)는 펼침 상태를 유지하기 위해 새로 그리지 않습니다.
     const forecastChip = document.getElementById('current-q-forecast-chip');
     if (typeof ConceptForecast !== 'undefined' && forecastChip && forecastChip.dataset.cfKey !== `${q.year}_${q.question_num}`) {
         ConceptForecast.render(forecastChip, document.getElementById('current-q-forecast-detail'), q.year, q.question_num);

@@ -549,6 +549,28 @@ def get_vocab_db_connection():
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
+_QUESTION_TOPICS_CACHE = {"mtime": None, "data": {}}
+
+
+def load_question_topics():
+    """
+    [설계 의도] 문항별 세부 출제 주제 분류(data/question_topics.json)를 읽습니다. 요청마다 파일을 다시 파싱하지 않도록
+    메모리에 캐시하되, 파일 수정 시각(mtime)이 바뀌면 다시 읽어 분류를 고친 뒤 서버 재시작 없이 반영되게 합니다.
+    파일이 없거나 깨져 있으면 빈 분류를 돌려주어 화면은 칩만 숨기고 정상 동작합니다.
+    """
+    path = os.path.join(BASE_DIR, "data", "question_topics.json")
+    try:
+        mtime = os.path.getmtime(path)
+        if _QUESTION_TOPICS_CACHE["mtime"] != mtime:
+            with open(path, encoding="utf-8") as fh:
+                _QUESTION_TOPICS_CACHE["data"] = json.load(fh)
+            _QUESTION_TOPICS_CACHE["mtime"] = mtime
+    except (OSError, ValueError) as e:
+        print(f"[경고] 세부 출제 주제 파일을 읽지 못했습니다: {e}")
+        return {}
+    return _QUESTION_TOPICS_CACHE["data"]
+
+
 def get_db_connection():
     """
     [설계 의도]
@@ -716,6 +738,8 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
             self.get_concept_priority(query)
         elif path == "/api/analytics/concept-forecast":
             self.get_concept_forecast(query)
+        elif path == "/api/analytics/topic-forecast":
+            self.get_topic_forecast(query)
         elif path == "/api/analytics/law-references":
             self.get_law_references(query)
         elif path == "/api/exam-scopes":
@@ -1039,6 +1063,65 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self.send_error_response(500, f"Concept forecast error: {str(e)}")
+
+    def get_topic_forecast(self, query):
+        """
+        [설계 의도] 문항 풀이 화면(오답복습, 모의고사)에서 "이 문항의 세부 출제 주제가 다음 해 시험에 나올 확률"을
+        보여줍니다. 공식 출제기준 개념은 범위가 넓어 대부분 90% 안팎으로 몰려 변별력이 없었기 때문에,
+        기출 1,440문항을 180개 세부 주제(예: "리눅스/유닉스 시스템 보안")로 분류한 data/question_topics.json을 씁니다.
+
+        확률은 주제마다 연도별 출제 여부(0/1)에 최근 연도일수록 큰 가중치(연 0.85배 감쇠)를 주고,
+        데이터가 적은 주제가 0%/100%로 튀지 않도록 (가중 출제연도 + 0.5) / (가중합 + 1)로 평활한 값입니다.
+        (Beta(0.5, 0.5) 사전분포의 사후평균에 지수 감쇠를 결합한 형태)
+
+        기준 연도는 DB가 아니라 분류 파일에 들어 있는 연도에서 정합니다. 새해 기출이 DB에 먼저 들어오고
+        아직 분류되지 않은 상태에서 DB 연도를 쓰면, 모든 주제가 "그해 미출제"로 잡혀 확률이 일제히 떨어지기 때문입니다.
+        연습문제 마커인 year=2000(rules.md §11)은 문항 매핑에는 포함하되 연도 집계에서는 제외합니다.
+        """
+        DECAY = 0.85
+        try:
+            data = load_question_topics()
+            topics_meta = data.get("topics", {})
+            assignments = data.get("assignments", {})
+
+            years = sorted({int(k.split("_")[0]) for k in assignments if not k.startswith("2000_")})
+            if not years:
+                self.send_json_response({"target_year": None, "topics": {}, "question_map": {}})
+                return
+            last_year = years[-1]
+            weights = {y: DECAY ** (last_year - y) for y in years}
+            weight_sum = sum(weights.values())
+
+            per_topic_years = {}  # topic_id -> {year: 문항 수}
+            for key, topic_id in assignments.items():
+                year = int(key.split("_")[0])
+                if year in weights:
+                    counts = per_topic_years.setdefault(topic_id, {})
+                    counts[year] = counts.get(year, 0) + 1
+
+            topics = {}
+            for topic_id, meta in topics_meta.items():
+                counts = per_topic_years.get(topic_id, {})
+                hit_weight = sum(weights[y] for y in counts)
+                prob = (hit_weight + 0.5) / (weight_sum + 1)
+                topics[topic_id] = {
+                    "subject": meta.get("subject"),
+                    "name": meta.get("name"),
+                    "scope": meta.get("scope"),
+                    "prob": round(prob * 100),
+                    "years": sorted(counts),
+                    "total_years": len(years),
+                    "question_count": sum(counts.values()),
+                }
+
+            self.send_json_response({
+                "target_year": last_year + 1,
+                "topics": topics,
+                "question_map": assignments,
+            })
+        except Exception as e:
+            traceback.print_exc()
+            self.send_error_response(500, f"Topic forecast error: {str(e)}")
 
     def get_law_references(self, query):
         """
