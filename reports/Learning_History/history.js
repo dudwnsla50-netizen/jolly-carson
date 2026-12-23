@@ -153,7 +153,7 @@ function loadAllHistoryData() {
             });
 
             // [설계 의도] 
-            // 년도별 모의고사 연습 이력(yearlyHistory)을 문항 단위로 쪼개어 5대 과목 분류에 맞춰 merged에 병합합니다.
+            // 연도별 모의고사 연습 이력(yearlyHistory)을 문항 단위로 쪼개어 5대 과목 분류에 맞춰 merged에 병합합니다.
             // 이를 통해 학습 이력 분석 센터의 일별 학습량(150문항 잔디밭 및 달력 통계)에 모의고사로 푼 문제 수도 자연스럽게 합산됩니다.
             if (yearlyHistory && yearlyHistory.length > 0) {
                 yearlyHistory.forEach(exam => {
@@ -198,10 +198,10 @@ function loadAllHistoryData() {
             // 과목별 레벨/경험치 카드 UI 렌더링 (평균 정답률 데이터 전달)
             renderSubjectExpCards(expData, subjectAccuracies);
 
-            // [NEW] 년도별 모의고사 연습 이력 필터 및 정렬 이벤트 바인딩
+            // [NEW] 연도별 모의고사 연습 이력 필터 및 정렬 이벤트 바인딩
             initYearlyExamFiltersAndSorting(yearlyHistory);
 
-            // [NEW] 년도별 모의고사 연습 이력 렌더링 수행
+            // [NEW] 연도별 모의고사 연습 이력 렌더링 수행
             renderYearlyExamHistoryTable(yearlyHistory);
 
             // [NEW] 과목별 오답 TOP 15 그리드 렌더링 수행
@@ -1197,7 +1197,7 @@ function initYearlyExamFiltersAndSorting(historyList) {
 }
 
 /**
- * [설계 의도] 년도별 120제 모의고사 연습 이력 테이블을 필터링 및 정렬 기준에 맞춰 동적으로 렌더링합니다.
+ * [설계 의도] 연도별 모의고사 연습 이력 테이블을 필터링 및 정렬 기준에 맞춰 동적으로 렌더링합니다.
  */
 function renderYearlyExamHistoryTable(historyList) {
     const tbody = document.getElementById('yearly-history-tbody');
@@ -1207,7 +1207,7 @@ function renderYearlyExamHistoryTable(historyList) {
         tbody.innerHTML = `
             <tr>
                 <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 2.5rem; font-size: 0.9rem;">
-                    📢 아직 완료된 년도별 모의고사 연습 이력이 없습니다.
+                    📢 아직 완료된 연도별 모의고사 연습 이력이 없습니다.
                 </td>
             </tr>
         `;
@@ -1640,7 +1640,7 @@ async function fetchYearlyQuestionData(item, detail) {
 }
 
 /**
- * [NEW] 과목별 오답 TOP 15 - 연도별 120제 모의고사 이력 + 일반 퀴즈(단문항) 학습 이력을
+ * [NEW] 과목별 오답 TOP 15 - 연도별 모의고사 이력 + 일반 퀴즈(단문항) 학습 이력을
  * 문항 단위로 통합 집계하여 과목(PM/SE/DB/SA/SC)별로 오답 횟수가 많은 순으로 상위 N개를 뽑아냅니다.
  */
 function buildWrongTopListsBySubject(limit = 15) {
@@ -1668,7 +1668,7 @@ function buildWrongTopListsBySubject(limit = 15) {
         if (!isCorrect) statMap[qKey].wrongCount += 1;
     };
 
-    // 1) 년도별 120제 모의고사 이력
+    // 1) 연도별 모의고사 이력
     const allHistory = Array.isArray(HistoryState.yearlyExamHistory) ? HistoryState.yearlyExamHistory : [];
     allHistory.forEach(item => {
         const details = parseYearlyDetails(item);
@@ -2029,7 +2029,7 @@ async function showYearlyWrongQuestionDetail(item, detail) {
 }
 
 /**
- * 년도별 모의고사 날짜 일시 포맷팅 헬퍼
+ * 연도별 모의고사 날짜 일시 포맷팅 헬퍼
  */
 function formatYearlyKoreanDateTime(dateStr) {
     if (!dateStr) return '';
@@ -2060,7 +2060,7 @@ function formatSecondsToKorean(totalSeconds) {
 }
 
 /**
- * [설계 의도] 년도별 모의고사 상세 분석 모달 오픈
+ * [설계 의도] 연도별 모의고사 상세 분석 모달 오픈
  */
 function openYearlyModal(item) {
     // 비교 분석용 이력(전체 연습 이력/일반 퀴즈 이력)은 결과 화면이 서버에서 직접 받아옵니다
@@ -2107,7 +2107,7 @@ window.toggleExplanationCollapse = function (btn) {
 };
 
 /**
- * 년도별 모의고사 페이징 UI 상태 업데이트
+ * 연도별 모의고사 페이징 UI 상태 업데이트
  */
 function updateYearlyPagination(totalPages) {
     const prevBtn = document.getElementById('btn-prev-yearly-page');
@@ -2129,7 +2129,7 @@ function updateYearlyPagination(totalPages) {
 }
 
 /**
- * 년도별 모의고사 이전 페이지 이동
+ * 연도별 모의고사 이전 페이지 이동
  */
 function prevYearlyPage() {
     if (HistoryState.yearlyCurrentPage > 1) {
@@ -2139,7 +2139,7 @@ function prevYearlyPage() {
 }
 
 /**
- * 년도별 모의고사 다음 페이지 이동
+ * 연도별 모의고사 다음 페이지 이동
  */
 function nextYearlyPage() {
     if (HistoryState.yearlyCurrentPage < HistoryState.yearlyTotalPages) {

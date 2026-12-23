@@ -527,7 +527,7 @@ function loadQuizStatsAndMerge(code) {
         return isNaN(t) ? 0 : t;
     };
 
-    // [설계 의도] "나의 풀이 이력" 팝업에 년도별 120제 모의고사로 푼 이력도 함께 보여주기 위해,
+    // [설계 의도] "나의 풀이 이력" 팝업에 연도별 모의고사로 푼 이력도 함께 보여주기 위해,
     // 통계 집계(recalculateQuizSummaryAndStats)에는 관여하지 않는 별도 버퍼(window.yearlyExamQuestionLogs)로
     // 모의고사 이력을 문항 단위로 쪼개어 따로 적재합니다. quiz_history 기반 통계/가중치 계산 로직에는
     // 영향을 주지 않고, 문항 상세 화면의 이력 리스트에서만 병합해 사용합니다.
@@ -797,7 +797,7 @@ function initDashboardNav() {
         });
     }
 
-    // 년도별 120제 모의고사 배지 동적 삽입 연동
+    // 연도별 모의고사 배지 동적 삽입 연동
     if (navBadges && !document.getElementById('yearly-exam-badge')) {
         const yearlyBadge = document.createElement('a');
         yearlyBadge.id = 'yearly-exam-badge';
@@ -810,7 +810,7 @@ function initDashboardNav() {
         yearlyBadge.style.fontWeight = '700';
         yearlyBadge.style.borderStyle = 'solid';
         yearlyBadge.style.borderWidth = '1px';
-        yearlyBadge.innerHTML = '📅 년도별 120제';
+        yearlyBadge.innerHTML = '📅 연도별 모의고사';
 
         const wrongBadge = document.getElementById('wrong-answers-badge');
         if (wrongBadge) {
@@ -1577,7 +1577,7 @@ function renderLoadedQuestion(code, idx, qId) {
     }
 
     // 해당 문항의 모든 풀이 이력을 일반 퀴즈(quizFullHistoryList: 롤링 퀴즈+오답 복습)와
-    // 년도별 120제 모의고사(yearlyExamQuestionLogs) 양쪽에서 함께 모아 최신순으로 정렬합니다.
+    // 연도별 모의고사(yearlyExamQuestionLogs) 양쪽에서 함께 모아 최신순으로 정렬합니다.
     const combinedHistoryLogs = [
         ...(ctx.quizFullHistoryList || []),
         ...(ctx.yearlyExamQuestionLogs || [])

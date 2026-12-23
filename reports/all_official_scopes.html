@@ -183,7 +183,7 @@
 
             // [설계 의도] 아코디언 컨테이너가 없는 페이지에서 자동으로 건너뛰어지는 dashboard_common.js의
             // 기본 DOMContentLoaded 부트스트랩은 이 페이지에서도 똑같이 걸리지만(과목 전용 id가 전부
-            // 접미사 포함이라 기본 경로는 그냥 no-op), 오답복습/년도별120제 배지 주입은 그 경로를 타지
+            // 접미사 포함이라 기본 경로는 그냥 no-op), 오답복습/연도별 모의고사 배지 주입은 그 경로를 타지
             // 않으므로 직접 호출해 줍니다.
             if (typeof initDashboardNav === 'function') initDashboardNav();
         });
