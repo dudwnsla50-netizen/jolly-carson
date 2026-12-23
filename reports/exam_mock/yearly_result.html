@@ -19,8 +19,7 @@
             <button type="button" class="back-btn" onclick="closeResultWindow()" style="background:none; border:none; cursor:pointer; color:var(--text-secondary); display:inline-flex; align-items:center; gap:0.3rem; font-size:0.85rem; padding:0;">
                 <i data-lucide="x" style="width: 16px; height: 16px;"></i> 창 닫기
             </button>
-            <h1 id="view-title">학습상세분석</h1>
-            <p class="subtitle" id="view-subtitle">채점 완료된 최종 성적표 및 과목 도메인 취약성 진단서입니다.</p>
+            <h1 id="view-title" class="result-page-title">학습상세분석</h1>
         </header>
 
         <!-- [3. 시험 결과 화면] -->
@@ -29,7 +28,6 @@
                 <!-- 왼쪽 패널 (요약 정보 및 분석 차트, OMR 반응 분석판) -->
                 <div class="yearly-left-panel">
                     <div class="result-summary-card" style="margin-bottom: 0;">
-                        <div class="result-score-title" id="result-exam-title">모의고사 결과</div>
                         <div class="result-meta-grid">
                             <div class="result-meta-box">
                                 <div class="result-meta-label">맞춘 문항</div>
@@ -45,33 +43,31 @@
                             </div>
                         </div>
 
-                        <!-- [신규 기출 분석 / 난이도 예측 및 시뮬레이션 진단 카드] -->
+                        <!-- 일반/신규 기출 정답·체감 난이도 요약 칩 (JS 주입) -->
+                        <div class="result-chip-row" id="result-chip-row"></div>
+                    </div>
+
+                    <!-- OMR 반응 보드: 문항을 누르면 오른쪽(모바일은 아래) 상세 패널에 지문·해설이 표시됩니다. -->
+                    <div class="result-summary-card result-omr-card">
+                        <h3 class="result-card-title">
+                            <i data-lucide="grid" style="width: 14px; height: 14px;"></i> OMR 반응 보드
+                            <span class="omr-legend"><span class="omr-legend-dot is-correct"></span>맞음 <span class="omr-legend-dot is-wrong"></span>틀림</span>
+                        </h3>
+                        <div id="omr-board-grid" class="omr-board-grid">
+                            <!-- JS에서 동적 주입 -->
+                        </div>
+                    </div>
+
+                    <!-- AI 진단 + (두 과목 이상일 때) 과목별 분석 표 -->
+                    <div class="result-summary-card result-ai-card">
                         <div class="trend-analysis-card" id="trend-analysis-card-container">
                             <!-- JS에서 동적으로 진단 결과가 주입됩니다. -->
                         </div>
                     </div>
 
-                    <!-- 과목별 점수/시간 통계 영역 (JS에 의해 결과 진단서 왼쪽 컬럼에 통합 렌더링됨) -->
-                    <!-- <div id="subject-stats-card-container"></div> -->
-
                     <!-- 오답 재발 추적 카드 (from_history 시 활성화) -->
                     <div id="recurrence-tracking-card" style="display: none; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 0.7rem;">
                     </div>
-                    <!-- [신규 배치] 누적답안 이력 비교 박스 (단독 배치) -->
-                    <div id="recurrence-compare-card-container" style="margin-bottom: 0.8rem;">
-                        <!-- JS에서 동적 주입 -->
-                    </div>
-
-                    <div class="result-summary-card" style="padding: 0.8rem; margin-bottom: 0;">
-                        <h3 style="font-family: 'Outfit', sans-serif; font-size: 0.82rem; font-weight: 700; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.3rem; color: var(--text-primary);">
-                            <i data-lucide="grid" style="width: 14px; height: 14px;"></i> OMR 반응 보드
-                        </h3>
-                        <div style="display: grid; grid-template-columns: repeat(12, 1fr); gap: 0.25rem;" id="omr-board-grid">
-                            <!-- JS에서 동적 주입 -->
-                        </div>
-                    </div>
-
-
                 </div>
 
                 <!-- 오른쪽 패널 (문제 상세 조회 및 오답 모아보기 탭 뷰어 - 상시 고정) -->
@@ -86,13 +82,18 @@
                     <div id="viewer-tab-content" style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
                         <!-- 탭 1. 선택 문항 상세 -->
                         <div id="viewer-panel-detail" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+                            <!-- 선택 문항의 누적 답안 이력 (문항 선택 시 표시) -->
+                            <div id="yearly-recurrence-compare-wrap" class="recurrence-compare-wrap" style="display: none;">
+                                <h3 id="recurrence-compare-title" class="result-card-title">
+                                    <i data-lucide="git-branch" style="color: var(--accent-violet); width: 14px; height: 14px;"></i> 누적 답안 이력
+                                </h3>
+                                <div id="recurrence-inline-compare-box" style="font-size: 0.72rem; color: var(--text-secondary); line-height: 1.4;"></div>
+                            </div>
                             <div id="yearly-wrong-detail-box" style="flex: 1; padding-right: 0.2rem;">
-                                <div style="font-size:0.82rem; color: var(--text-secondary); text-align:center; padding:4rem 1.5rem; border:1px dashed rgba(255,255,255,0.08); border-radius:10px; line-height: 1.6;">
-                                    💡 왼쪽 OMR 바둑판 보드의 각 셀을 클릭하시면 지문과 해설이 여기에 즉시 표시됩니다.
+                                <div style="font-size:0.82rem; color: var(--text-secondary); text-align:center; padding:2.5rem 1.2rem; border:1px dashed rgba(255,255,255,0.08); border-radius:10px; line-height: 1.6;">
+                                    💡 OMR 반응 보드의 문항을 누르면 지문과 해설이 여기에 표시됩니다.
                                 </div>
                             </div>
-                            <!-- 오답 재발 이력 비교를 위한 영역 -->
-                            <div id="yearly-recurrence-compare-box" style="margin-top: 0.6rem; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 0.5rem; display: none;"></div>
                         </div>
 
                         <!-- 탭 2. 오답 모아보기 (기본 숨김) -->

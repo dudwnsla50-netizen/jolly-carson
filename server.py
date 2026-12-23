@@ -2940,7 +2940,7 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
                             ai_rec_generated = "💡 <b>처방 가이드:</b> <code>감리사_시험대비/가이드및법규</code> 폴더의 최신 고시 준수 가이드 및 공공데이터 지침서 등을 중심으로 신기술 트렌드를 집중 보완하십시오."
                         elif normal_pct >= 80 and new_trend_pct >= 80:
                             ai_desc_generated = "기출의 완성도와 최신 트렌드 대응력이 균형 있게 최상위권에 도달했습니다."
-                            ai_rec_generated = "💡 <b>처방 가이드:</b> 실전 모드 하에서 실수를 방지하고 소요 시간을 80분 이내로 타이트하게 단축하는 훈련에 힘쓰십시오."
+                            ai_rec_generated = "💡 <b>처방 가이드:</b> 실전 모드에서 실수를 방지하고 문항당 평균 40초 이내로 풀이 속도를 단축하는 훈련에 힘쓰십시오."
                         else:
                             ai_desc_generated = "디테일한 암기(수식 계산, 표준 표기 규칙 등)의 정확성이 부족하여 전형적인 기출 패턴에서 오답이 잦습니다."
                             ai_rec_generated = "💡 <b>처방 가이드:</b> 확실한 득점원 확보를 위해 데이터베이스 정규화 공식, PMBOK 임계경로(Critical Path) 계산식 및 오답 노트를 중심으로 회독 수를 높이십시오."

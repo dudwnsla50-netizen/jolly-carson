@@ -1341,8 +1341,6 @@ function syncPendingSubmits() {
 
 // 결과 분석 리포트 화면 렌더링
 function renderResultReport(result, practiceCount, isFromHistory = false) {
-    document.getElementById('result-exam-title').innerText = `${result.exam_year}년도 학습상세분석`;
-
     // 맞춘 문항 칸에 정답률을 함께 표시합니다(예: 24 / 25 · 96%).
     const correctRate = result.total_questions ? Math.round(result.correct_count / result.total_questions * 100) : 0;
     document.getElementById('result-correct-val').innerHTML =
@@ -1388,7 +1386,28 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
     const normalPctText = normalTotal > 0 ? `${normalPct}%` : '-';
     const newTrendPctText = newTrendTotal > 0 ? `${newTrendPct}%` : '-';
 
-    // 3. AI 신규 기출 분석 & 학습 취약 진단 조립
+    // 3. 화면 제목(연도 + 풀이 과목) 및 요약 칩(일반/신규 기출 정답, 체감 난이도)
+    const solvedCodes = Object.keys(subjectStats).filter(code => subjectStats[code].total > 0);
+    const subjectLabel = solvedCodes.length === Object.keys(SUBJECTS).length
+        ? '전체'
+        : solvedCodes.map(code => SUBJECT_SHORT_NAMES[code] || code).join('·');
+    const titleEl = document.getElementById('view-title');
+    if (titleEl) {
+        titleEl.innerHTML = `${result.exam_year}년 학습상세분석${subjectLabel ? `<span class="result-title-sub">· ${subjectLabel}</span>` : ''}`;
+    }
+    document.title = `${result.exam_year}년 학습상세분석${subjectLabel ? ' · ' + subjectLabel : ''}`;
+
+    const difficultyShort = newTrendTotal > 24 ? '상' : '중';
+    const chipRow = document.getElementById('result-chip-row');
+    if (chipRow) {
+        chipRow.innerHTML = `
+            <span class="result-chip">일반 기출 <b class="chip-normal">${normalCorrect}/${normalTotal}</b>${normalTotal > 0 ? ` <small>${normalPctText}</small>` : ''}</span>
+            <span class="result-chip">신규 기출 <b class="chip-new">${newTrendTotal > 0 ? `${newTrendCorrect}/${newTrendTotal}` : '없음'}</b>${newTrendTotal > 0 ? ` <small>${newTrendPctText}</small>` : ''}</span>
+            <span class="result-chip">체감 난이도 <b class="chip-diff">${difficultyShort}</b></span>
+        `;
+    }
+
+    // 4. AI 진단(로컬 규칙 기반 1차 진단 → 서버 AI 진단으로 교체)
     let userTypeLabel = "";
     let userTypeDesc = "";
     let recommendation = "";
@@ -1396,125 +1415,68 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
     if (normalPct >= 80 && newTrendPct < 50) {
         userTypeLabel = "유형 A (기출 완성형 학습자)";
         userTypeDesc = "기존 기출 회독 상태는 양호하나 최신 법제도 개정이나 생소한 신규 기술 트렌드에 약점을 보입니다.";
-        recommendation = "💡 <b>처방 가이드:</b> <code>감리사_시험대비/가이드및법규</code> 폴더의 최신 고시 준수 가이드 및 공공데이터 지침서 등을 중심으로 신기술 트렌드를 집중 보완하십시오.";
+        recommendation = "<code>감리사_시험대비/가이드및법규</code> 폴더의 최신 고시 준수 가이드 및 공공데이터 지침서 등을 중심으로 신기술 트렌드를 집중 보완하십시오.";
     } else {
         userTypeLabel = "유형 B (개념/직관형 학습자)";
         userTypeDesc = "디테일한 암기(수식 계산, 표준 표기 규칙 등)의 정확성이 부족하여 전형적인 기출 패턴에서 오답이 잦습니다.";
-        recommendation = "💡 <b>처방 가이드:</b> 확실한 득점원 확보를 위해 데이터베이스 정규화 공식, PMBOK 임계경로(Critical Path) 계산식 및 오답 노트를 중심으로 회독 수를 높이십시오.";
+        recommendation = "확실한 득점원 확보를 위해 데이터베이스 정규화 공식, PMBOK 임계경로(Critical Path) 계산식 및 오답 노트를 중심으로 회독 수를 높이십시오.";
     }
     if (normalPct >= 80 && newTrendPct >= 80) {
         userTypeLabel = "🏆 합격 안정권 마스터";
         userTypeDesc = "기출의 완성도와 최신 트렌드 대응력이 균형 있게 최상위권에 도달했습니다.";
-        recommendation = "💡 <b>처방 가이드:</b> 실전 모드 하에서 실수를 방지하고 소요 시간을 80분 이내로 타이트하게 단축하는 훈련에 힘쓰십시오.";
+        recommendation = "실전 모드에서 실수를 방지하고 문항당 평균 40초 이내로 풀이 속도를 단축하는 훈련에 힘쓰십시오.";
     }
-
-    const difficultyLevel = newTrendTotal > 24 ? "상 (체감 난이도 높음)" : "중 (보통 수준)";
-    const predictedScore = (normalPct * 0.8 + newTrendPct * 0.2).toFixed(1);
 
     const trendContainer = document.getElementById('trend-analysis-card-container');
     if (trendContainer) {
         trendContainer.innerHTML = `
-            <div style="font-size: 0.88rem; font-weight: 700; color: #ec4899; margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.3rem; text-align: left;">
-                <i data-lucide="brain-circuit" style="width: 15px; height: 15px;"></i> AI 신규 기출 분석 & 학습 취약 진단
+            <div class="ai-section-title">
+                <i data-lucide="brain-circuit" style="width: 15px; height: 15px;"></i> AI 진단
             </div>
-            <div class="trend-analysis-grid" style="display: grid; grid-template-columns: 1fr 1.1fr; gap: 0.6rem; margin-top: 0.4rem; text-align: left;">
-                <!-- 왼쪽 컬럼: 정답률 및 시뮬레이션 박스 -->
-                <div style="display: flex; flex-direction: column; gap: 0.4rem;">
-                    <!-- 기출 구분별 정답률 -->
-                    <div style="background: rgba(255,255,255,0.015); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 0.5rem 0.6rem;">
-                        <div style="font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 0.2rem; font-weight:700;">기출 구분별 정답률</div>
-                        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
-                            <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
-                                <span>일반 기출:</span>
-                                <span style="font-weight: 700; color: #c084fc;">${normalCorrect}/${normalTotal} (${normalPctText})</span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
-                                <span>신규 기출:</span>
-                                <span style="font-weight: 700; color: #ec4899;">${newTrendCorrect}/${newTrendTotal} (${newTrendPctText})</span>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- 출제 난이도 예측 및 시뮬레이션 -->
-                    <div style="background: rgba(255,255,255,0.015); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 0.5rem 0.6rem;">
-                        <div style="font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 0.2rem; font-weight:700;">출제 난이도 예측 및 시뮬레이션</div>
-                        <div style="display: flex; flex-direction: column; gap: 0.2rem;">
-                            <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
-                                <span>체감 난이도:</span>
-                                <span style="font-weight: 700; color: #fbbf24;">${difficultyLevel}</span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
-                                <span>예상 환산점수:</span>
-                                <span style="font-weight: 700; color: var(--success);">${predictedScore}점 / 88점 목표</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div id="subject-stats-card-container-left" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; margin-top: 0.2rem;"></div>
-                </div>
-                <!-- 오른쪽 컬럼: 학습자 맞춤형 취약점 진단 박스 -->
-                <div id="ai-diagnose-card" style="background: rgba(139,92,246,0.04); border: 1px solid rgba(139,92,246,0.12); border-radius: 8px; padding: 0.6rem 0.7rem; display: flex; flex-direction: column; justify-content: center; transition: opacity 0.35s ease;">
-                    <div style="font-weight: 700; color: #a78bfa; margin-bottom: 0.2rem; font-size: 0.76rem;">🔍 맞춤형 취약점 진단: ${userTypeLabel}</div>
-                    <p style="color: var(--text-secondary); font-size: 0.7rem; line-height: 1.4; margin: 0 0 0.3rem 0;">${userTypeDesc}</p>
-                    <div style="font-size: 0.72rem; color: var(--text-primary); line-height: 1.4; font-weight: 500;">${recommendation}</div>
-                </div>
+            <div id="ai-diagnose-card" class="ai-diagnose-card">
+                ${buildAiDiagnoseInnerHtml(`🔍 ${userTypeLabel}`, userTypeDesc, recommendation)}
             </div>
+            <div id="subject-stats-card-container-left"></div>
         `;
+        setupAiDiagClamp();
         // 비동기 AI 진단 데이터 백그라운드 로드 개시
         fetchAIDiagnostics(result);
     }
 
-    // 4. 과목별 취약 스코어 및 5대 도메인 통계 주입
+    // 5. 과목별 분석 표 (두 과목 이상 풀었을 때만 - 한 과목이면 상단 요약과 같은 내용이라 생략)
     const totalElapsed = result.details.reduce((acc, d) => acc + (d.elapsed_time || 0), 0);
     const globalAvgTime = result.details.length > 0 ? (totalElapsed / result.details.length) : 0;
     const recurrenceInsight = getYearlyWrongRecurrenceInsight(result, result.details);
     const weaknessScores = calculateSubjectWeaknessScores(subjectStats, recurrenceInsight.recurrenceBySubject, globalAvgTime);
 
     const statsContainer = document.getElementById('subject-stats-card-container-left');
-    if (statsContainer) {
-        statsContainer.innerHTML = '';
-        for (let code in subjectStats) {
+    if (statsContainer && solvedCodes.length > 1) {
+        const rows = solvedCodes.map(code => {
             const stat = subjectStats[code];
-            if (stat.total === 0) continue;
-
             const pct = Math.round((stat.correct / stat.total) * 100);
             const avgTime = Math.round(stat.timeSum / stat.total);
-            const isLow = pct < 60;
             const weakness = weaknessScores[code] || { weaknessScore: 0 };
             const weaknessColor = getWeaknessScoreColor(weakness.weaknessScore);
             const weaknessLabel = getWeaknessScoreLabel(weakness.weaknessScore);
-
-            const box = document.createElement('div');
-            box.className = 'subject-analysis-box';
-            box.innerHTML = `
-                <div style="font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.25rem;">${SUBJECTS[code].name}</div>
-                <div style="font-size: 0.95rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.15rem;">${stat.correct} / ${stat.total}문항</div>
-                <div style="font-size: 0.8rem; font-weight: 700; color: ${isLow ? 'var(--error)' : 'var(--success)'}; margin-bottom: 0.25rem;">정답률: ${pct}%</div>
-                <div style="font-size: 0.7rem; font-weight: 600; color: ${weaknessColor}; margin-bottom: 0.15rem;">취약도: ${weakness.weaknessScore}점 (${weaknessLabel})</div>
-                <div style="font-size: 0.68rem; color: var(--text-secondary);">평균: ${avgTime}초</div>
-            `;
-            statsContainer.appendChild(box);
-        }
-
-        // [신규] 누적 답안 이력 비교 단독 카드로 하단에 독립 배치
-        const compareContainer = document.getElementById('recurrence-compare-card-container');
-        if (compareContainer) {
-            compareContainer.innerHTML = '';
-            const comparePanel = document.createElement('div');
-            comparePanel.className = 'result-summary-card';
-            comparePanel.style.padding = '0.7rem 0.8rem';
-            comparePanel.style.marginBottom = '0';
-            comparePanel.innerHTML = `
-                <h3 id="recurrence-compare-title" style="font-family: 'Outfit', sans-serif; font-size: 0.82rem; font-weight: 700; margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.3rem; color: var(--text-primary);">
-                    <i data-lucide="git-branch" style="color: var(--accent-violet); width: 14px; height: 14px;"></i> 누적 답안 이력 비교
-                </h3>
-                <div id="recurrence-inline-compare-box" style="font-size: 0.72rem; color: var(--text-secondary); line-height: 1.4;">
-                    왼쪽 OMR 보드의 문제를 클릭하면, 해당 문항의 최근 회차별 누적 정오(맞춤/틀림) 이력이 여기에 상세히 분석 출력됩니다.
-                </div>
-            `;
-            compareContainer.appendChild(comparePanel);
-        }
+            return `
+                <tr>
+                    <td title="${SUBJECTS[code].name}"><b>${SUBJECT_SHORT_NAMES[code] || code}</b></td>
+                    <td>${stat.correct}/${stat.total}</td>
+                    <td style="color:${pct < 60 ? 'var(--error)' : 'var(--success)'}; font-weight:700;">${pct}%</td>
+                    <td>${avgTime}초</td>
+                    <td style="color:${weaknessColor};" title="취약도 ${weakness.weaknessScore}점">${weaknessLabel}</td>
+                </tr>`;
+        }).join('');
+        statsContainer.innerHTML = `
+            <div class="subject-stat-title">과목별 분석</div>
+            <table class="subject-stat-table">
+                <thead><tr><th>과목</th><th>정답</th><th>정답률</th><th>평균</th><th>취약도</th></tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
+        `;
     }
 
-    // 5. 오답 재발 추적 카드 렌더링
+    // 5-1. 오답 재발 추적 카드 렌더링
     const recCard = document.getElementById('recurrence-tracking-card');
     if (recCard) {
         const pastAttemptList = buildPastAttemptListForCard(result, 10);
@@ -1556,29 +1518,35 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
         }
     }
 
-    // 6. OMR 반응 분석 그리드 바둑판 생성
+    // 6. OMR 반응 보드 - 맞음/틀림을 색으로만 구분하고, 선택한 칸은 테두리로 강조합니다.
     const gridContainer = document.getElementById('omr-board-grid');
+    const selectOmrCell = (cell, d, fromUser) => {
+        document.querySelectorAll('.yearly-omr-cell.is-selected').forEach(el => el.classList.remove('is-selected'));
+        cell.classList.add('is-selected');
+        switchViewerTab('detail');
+        showYearlyWrongQuestionDetail(result, d);
+        renderRecurrenceAnswerComparison(result, d);
+        // 폰·태블릿 세로 화면에서는 상세 패널이 아래에 있으므로, 직접 누른 경우에만 상세 패널로 스크롤합니다.
+        if (fromUser && window.matchMedia('(max-width: 990px)').matches) {
+            const panel = document.querySelector('.yearly-right-panel');
+            if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    };
+    const cells = [];
     if (gridContainer) {
         gridContainer.innerHTML = '';
-        result.details.forEach((d, dIdx) => {
+        result.details.forEach(d => {
             const isCorrect = d.is_correct;
-            const cellBg = isCorrect ? 'rgba(16, 185, 129, 0.04)' : 'rgba(239, 68, 68, 0.04)';
-            const cellBorder = isCorrect ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(239, 68, 68, 0.25)';
-            const textCol = isCorrect ? '#34d399' : '#f87171';
-            const cell = document.createElement('div');
-            cell.className = 'yearly-omr-cell';
-            cell.style.cssText = `background: ${cellBg}; border: ${cellBorder}; border-radius: 4px; padding: 0.15rem 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; min-height: 32px; cursor: pointer;`;
+            const cell = document.createElement('button');
+            cell.type = 'button';
+            cell.className = `yearly-omr-cell ${isCorrect ? 'is-correct' : 'is-wrong'}`;
+            cell.dataset.qnum = d.question_num;
             cell.title = `Q.${d.question_num} - ${isCorrect ? '정답' : '오답'} (시간: ${d.elapsed_time || 0}초)`;
-            cell.innerHTML = `
-                <span style="font-size: 0.52rem; color: var(--text-secondary); font-family: monospace; font-weight:600;">${d.question_num}</span>
-                <span style="font-size: 0.62rem; font-weight: 700; color: ${textCol};">${isCorrect ? 'O' : 'X'}</span>
-            `;
-            cell.onclick = () => {
-                switchViewerTab('detail');
-                showYearlyWrongQuestionDetail(result, d);
-                renderRecurrenceAnswerComparison(result, d);
-            };
+            cell.setAttribute('aria-label', cell.title);
+            cell.textContent = d.question_num;
+            cell.onclick = () => selectOmrCell(cell, d, true);
             gridContainer.appendChild(cell);
+            cells.push({ cell, d });
         });
     }
 
@@ -1587,10 +1555,55 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
     document.getElementById('viewer-tab-wrong-all').innerText = `오답 모아보기 (${wrongsCount})`;
     renderYearlyWrongAllTab(result, result.details);
 
+    // 8. 처음 열었을 때 오른쪽이 비어 있지 않도록: 오답이 있으면 오답 모아보기, 모두 맞았으면 첫 문항을 보여줍니다.
+    if (wrongsCount > 0) {
+        switchViewerTab('wrong-all');
+    } else if (cells.length > 0) {
+        selectOmrCell(cells[0].cell, cells[0].d, false);
+    }
+
     if (window.lucide) {
         lucide.createIcons();
     }
 }
+
+/**
+ * [설계 의도] AI 진단 카드 본문 HTML. 처방 문구 앞의 "💡 처방 가이드:" 머리말은 데이터마다 붙어 있기도 하고
+ * 없기도 해서, 한 번 떼어낸 뒤 여기서 하나만 붙입니다(중복 표시 방지).
+ */
+function buildAiDiagnoseInnerHtml(headHtml, desc, recommendation, headTitle = '') {
+    const rec = String(recommendation || '')
+        .replace(/^\s*💡?\s*(<b>)?\s*(AI\s*)?처방\s*가이드\s*:?\s*(<\/b>)?\s*:?\s*/i, '');
+    return `
+        <div class="ai-diag-head"${headTitle ? ` title="${String(headTitle).replace(/"/g, '&quot;')}"` : ''}>${headHtml}</div>
+        <div class="ai-diag-body" id="ai-diag-body">
+            <p class="ai-diag-desc">${desc || ''}</p>
+            ${rec ? `<div class="ai-diag-rec">💡 <b>처방 가이드:</b> ${rec}</div>` : ''}
+        </div>
+        <button type="button" class="ai-diag-more" id="ai-diag-more" onclick="toggleAiDiagBody()" style="display:none;">더보기</button>
+    `;
+}
+
+/** 진단 본문이 4줄을 넘으면 접어두고 "더보기" 버튼을 보여줍니다. */
+function setupAiDiagClamp() {
+    const body = document.getElementById('ai-diag-body');
+    const more = document.getElementById('ai-diag-more');
+    if (!body || !more) return;
+    body.classList.add('is-clamped');
+    const overflow = body.scrollHeight > body.clientHeight + 4;
+    if (!overflow) body.classList.remove('is-clamped');
+    more.style.display = overflow ? 'inline-block' : 'none';
+    more.textContent = '더보기';
+}
+
+function toggleAiDiagBody() {
+    const body = document.getElementById('ai-diag-body');
+    const more = document.getElementById('ai-diag-more');
+    if (!body || !more) return;
+    const clamped = body.classList.toggle('is-clamped');
+    more.textContent = clamped ? '더보기' : '접기';
+}
+window.toggleAiDiagBody = toggleAiDiagBody;
 
 // 탭 전환 헬퍼
 function switchViewerTab(tabId) {
@@ -2378,8 +2391,11 @@ function renderYearlyWrongAllTab(item, details) {
 
 // 오답 비교 분석 보드 조립기
 function renderRecurrenceAnswerComparison(item, detail) {
-    const box = document.getElementById('recurrence-inline-compare-box') || document.getElementById('yearly-recurrence-compare-box');
+    const box = document.getElementById('recurrence-inline-compare-box');
     if (!box) return;
+    // 오른쪽 상세 패널 상단의 누적 답안 이력 영역을 문항 선택 시 보이게 합니다.
+    const compareWrap = document.getElementById('yearly-recurrence-compare-wrap');
+    if (compareWrap) compareWrap.style.display = 'block';
     box.innerHTML = '';
     box.style.display = 'none';
     const qNum = Number(detail.question_num);
@@ -2799,7 +2815,7 @@ function getWeaknessScoreLabel(score) {
 }
 
 function clickRecurrenceChip(qNum) {
-    const cell = Array.from(document.querySelectorAll('.yearly-omr-cell')).find(el => el.textContent.includes(`Q.${qNum}`));
+    const cell = document.querySelector(`.yearly-omr-cell[data-qnum="${qNum}"]`);
     if (cell) {
         cell.click();
     }
@@ -3065,8 +3081,7 @@ async function fetchAIDiagnostics(result, forceRefresh = false) {
     `;
     aiTargetBox.appendChild(loaderHtml);
 
-    // 실시간 진행 모사 로그 가동
-    const simInterval = startProgressiveLogSimulation(aiTargetBox, 'sim-logs-diagnose');
+    const simInterval = null;
 
     try {
         const url = `/api/yearly-exam/ai-diagnose?id=${result.id}${forceRefresh ? '&nocache=true' : ''}`;
@@ -3083,30 +3098,13 @@ async function fetchAIDiagnostics(result, forceRefresh = false) {
             setTimeout(() => {
                 const isFallback = ai.source === 'FALLBACK_TEMPLATE';
                 const aiModel = ai.ai_model || "알 수 없음";
-                const logsText = (ai.logs && ai.logs.length > 0) ? ai.logs.join("\n") : "로그 정보가 없습니다.";
-                const errorBadge = isFallback ? `<div style="font-size:0.58rem; color:#f87171; margin-top:0.15rem; background:rgba(248,113,113,0.08); padding:0.15rem 0.3rem; border-radius:3px; line-height: 1.3;">⚠️ 실시간 AI 연동 실패 (폴백 가동 중). 원인: ${ai.error_detail || '알 수 없음'}</div>` : '';
-
-                aiTargetBox.innerHTML = `
-                    <div style="font-weight: 700; color: #f472b6; margin-bottom: 0.2rem; font-size: 0.76rem; display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; flex-wrap: wrap;">
-                        <span style="display: inline-flex; align-items: center; gap: 0.25rem;">
-                            <i data-lucide="sparkles" style="width:13px; height:13px; color:#f472b6;"></i> AI 맞춤형 취약점 정밀 진단
-                        </span>
-                        <span style="background:rgba(139, 92, 246, 0.15); color:#c084fc; border:1px solid rgba(139, 92, 246, 0.3); padding:0.05rem 0.3rem; border-radius:4px; font-size:0.58rem; font-weight:normal;">🤖 ${aiModel}</span>
-                        <button onclick="refreshAIDiagnostics(${result.id})" style="background: none; border: none; color: #a78bfa; font-size: 0.62rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.15rem; padding: 0; font-weight: bold;">
-                            <i data-lucide="refresh-cw" style="width:10px; height:10px;"></i> 진단 갱신
-                        </button>
-                    </div>
-                    ${errorBadge}
-                    <p style="color: var(--text-secondary); font-size: 0.7rem; line-height: 1.4; margin: 0.3rem 0 0.35rem 0;">${ai.desc}</p>
-                    <div style="font-size: 0.72rem; color: var(--text-primary); line-height: 1.4; font-weight: 500; margin-bottom: 0.4rem;">💡 <b>AI 처방 가이드:</b> ${ai.recommendation}</div>
-                    
-                    <div style="margin-top:0.4rem; text-align:left;">
-                        <details style="border:1px solid rgba(148,163,184,0.12); border-radius:6px; background:rgba(15,23,42,0.15);">
-                            <summary style="font-size:0.62rem; color:#94a3b8; cursor:pointer; padding:0.2rem 0.4rem; font-weight:600; outline:none; user-select:none;">📋 AI 연동 상세 실시간 로그 보기</summary>
-                            <div style="background:#0f172a; color:#38bdf8; font-family:monospace, Courier; font-size:0.62rem; padding:0.4rem 0.5rem; border-radius:0 0 6px 6px; border-top:1px solid rgba(148,163,184,0.1); white-space:pre-line; text-align:left; max-height:100px; overflow-y:auto; line-height:1.45;">${logsText}</div>
-                        </details>
-                    </div>
-                `;
+                // 모델명·폴백 원인은 개발 확인용 정보라 제목에 마우스를 올렸을 때만 보여줍니다.
+                const headTitle = `AI 모델: ${aiModel}` + (isFallback ? ` (실시간 AI 연동 실패, 기본 문구 사용 - 원인: ${ai.error_detail || '알 수 없음'})` : '');
+                const headHtml = `
+                    <span style="display:inline-flex; align-items:center; gap:0.25rem;"><i data-lucide="sparkles" style="width:13px; height:13px; color:#f472b6;"></i> AI 맞춤형 진단</span>
+                    <button type="button" class="ai-diag-refresh" onclick="refreshAIDiagnostics(${result.id})" title="진단 갱신" aria-label="진단 갱신"><i data-lucide="refresh-cw" style="width:12px; height:12px;"></i></button>`;
+                aiTargetBox.innerHTML = buildAiDiagnoseInnerHtml(headHtml, ai.desc, ai.recommendation, headTitle);
+                setupAiDiagClamp();
                 if (window.lucide) lucide.createIcons();
                 aiTargetBox.style.transition = 'opacity 0.35s ease';
                 aiTargetBox.style.opacity = '1';

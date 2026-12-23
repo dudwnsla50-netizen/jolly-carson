@@ -1681,3 +1681,106 @@
             background: rgba(0,0,0,0.04);
             border-color: rgba(0,0,0,0.08);
         }
+
+/* ==========================================
+   학습상세분석(yearly_result.html) 화면 정리 - PC / 갤럭시탭 S10 / 갤럭시 S26 울트라 대응
+   ========================================== */
+.result-page-title { font-size: 1.35rem; line-height: 1.3; margin-top: 0.3rem; }
+.result-page-title .result-title-sub { font-size: 0.8em; font-weight: 700; color: var(--text-secondary); -webkit-text-fill-color: var(--text-secondary); margin-left: 0.35rem; }
+
+.result-chip-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; }
+.result-chip {
+    display: inline-flex; align-items: baseline; gap: 0.25rem;
+    padding: 0.2rem 0.6rem; border-radius: 999px;
+    background: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.14);
+    font-size: 0.74rem; color: var(--text-secondary); white-space: nowrap;
+}
+.result-chip b { font-weight: 700; }
+.result-chip .chip-normal { color: #c084fc; }
+.result-chip .chip-new { color: #ec4899; }
+.result-chip .chip-diff { color: #fbbf24; }
+.result-chip small { font-size: 0.68rem; color: var(--text-secondary); }
+
+.result-card-title {
+    font-family: 'Outfit', sans-serif; font-size: 0.82rem; font-weight: 700;
+    margin: 0 0 0.5rem; display: flex; align-items: center; gap: 0.3rem;
+    color: var(--text-primary); text-align: left;
+}
+.result-omr-card, .result-ai-card { padding: 0.8rem; margin-bottom: 0; }
+.result-ai-card .trend-analysis-card { margin-top: 0; }
+
+.omr-legend { margin-left: auto; display: inline-flex; align-items: center; gap: 0.3rem; font-family: inherit; font-size: 0.68rem; font-weight: 500; color: var(--text-secondary); }
+.omr-legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; }
+.omr-legend-dot.is-correct { background: rgba(16, 185, 129, 0.35); }
+.omr-legend-dot.is-wrong { background: #ef4444; margin-left: 0.2rem; }
+
+.omr-board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 0.3rem; }
+.yearly-omr-cell {
+    height: 34px; padding: 0; border-radius: 6px; cursor: pointer;
+    font-family: 'Outfit', sans-serif; font-size: 0.78rem; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+    transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+.yearly-omr-cell.is-correct { background: rgba(16, 185, 129, 0.10); border: 1px solid rgba(16, 185, 129, 0.28); color: #6ee7b7; }
+.yearly-omr-cell.is-wrong { background: rgba(239, 68, 68, 0.85); border: 1px solid #ef4444; color: #ffffff; font-weight: 800; }
+.yearly-omr-cell.is-selected { box-shadow: 0 0 0 2px var(--accent-violet); border-color: var(--accent-violet); }
+.yearly-omr-cell:hover { transform: none; }
+@media (hover: hover) {
+    .yearly-omr-cell:hover { transform: translateY(-2px); }
+}
+
+.ai-section-title { font-size: 0.86rem; font-weight: 700; color: #ec4899; margin-bottom: 0.45rem; display: flex; align-items: center; gap: 0.3rem; }
+.ai-diagnose-card {
+    background: rgba(139, 92, 246, 0.04); border: 1px solid rgba(139, 92, 246, 0.12);
+    border-radius: 8px; padding: 0.6rem 0.75rem; transition: opacity 0.35s ease;
+}
+.ai-diag-head { font-weight: 700; color: #f472b6; font-size: 0.8rem; margin-bottom: 0.3rem; display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; }
+.ai-diag-refresh {
+    background: none; border: none; color: #a78bfa; cursor: pointer;
+    width: 32px; height: 32px; margin: -6px -6px -6px 0; border-radius: 6px;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.ai-diag-refresh:hover { background: rgba(139, 92, 246, 0.12); }
+.ai-diag-body { font-size: 0.78rem; line-height: 1.55; position: relative; }
+.ai-diag-desc { color: var(--text-secondary); margin: 0 0 0.35rem; }
+.ai-diag-rec { color: var(--text-primary); font-weight: 500; }
+/* 4줄 정도만 보이고 아래쪽은 흐리게 - 배경색과 무관하게 동작하도록 mask 사용(다크/라이트 공통) */
+.ai-diag-body.is-clamped {
+    max-height: 6.2em; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+    mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+.ai-diag-more {
+    margin-top: 0.3rem; background: none; border: none; padding: 0.35rem 0;
+    color: #a78bfa; font-size: 0.74rem; font-weight: 700; cursor: pointer; min-height: 32px; min-width: 44px; text-align: left;
+}
+
+.subject-stat-title { font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); margin: 0.7rem 0 0.3rem; }
+.subject-stat-table { width: 100%; border-collapse: collapse; font-size: 0.76rem; table-layout: fixed; }
+.subject-stat-table th { font-size: 0.68rem; font-weight: 600; color: var(--text-secondary); padding: 0.3rem 0.2rem; border-bottom: 1px solid var(--card-border); text-align: center; }
+.subject-stat-table td { padding: 0.35rem 0.2rem; text-align: center; border-bottom: 1px solid rgba(255, 255, 255, 0.04); white-space: nowrap; }
+
+.recurrence-compare-wrap { margin-bottom: 0.7rem; padding-bottom: 0.6rem; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+
+/* 라이트 테마 대비 보정 */
+body[data-theme="light"] .yearly-omr-cell.is-correct { background: rgba(45, 164, 78, 0.10); border-color: rgba(45, 164, 78, 0.35); color: #1a7f37; }
+body[data-theme="light"] .yearly-omr-cell.is-wrong { background: #cf222e; border-color: #cf222e; color: #ffffff; }
+body[data-theme="light"] .omr-legend-dot.is-correct { background: rgba(45, 164, 78, 0.35); }
+body[data-theme="light"] .omr-legend-dot.is-wrong { background: #cf222e; }
+body[data-theme="light"] .ai-diagnose-card { background: rgba(0, 122, 204, 0.04); border-color: rgba(0, 122, 204, 0.16); }
+body[data-theme="light"] .ai-diag-head, body[data-theme="light"] .ai-section-title { color: #bf3989; }
+body[data-theme="light"] .ai-diag-refresh, body[data-theme="light"] .ai-diag-more { color: #0e639c; }
+body[data-theme="light"] .result-chip .chip-normal { color: #8250df; }
+body[data-theme="light"] .result-chip .chip-new { color: #bf3989; }
+body[data-theme="light"] .result-chip .chip-diff { color: #9a6700; }
+body[data-theme="light"] .subject-stat-table td { border-bottom-color: #e5e9ee; }
+body[data-theme="light"] .recurrence-compare-wrap { border-bottom-color: #d8dee4; }
+
+@media (max-width: 600px) {
+    .result-page-title { font-size: 1.15rem; }
+    .result-chip { font-size: 0.7rem; padding: 0.2rem 0.5rem; }
+    .omr-board-grid { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); }
+    .yearly-omr-cell { height: 36px; }
+    .subject-stat-table { font-size: 0.72rem; }
+}
