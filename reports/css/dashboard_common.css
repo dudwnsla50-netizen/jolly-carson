@@ -467,6 +467,9 @@ span.badge[onclick]:hover {
 }
 
 .freq-count-badge {
+    /* 좁은 화면에서 '기출 4회'가 한 글자씩 세로로 꺾이지 않게 합니다. */
+    white-space: nowrap;
+    flex-shrink: 0;
     background: rgba(16, 185, 129, 0.08);
     border: 1px solid rgba(16, 185, 129, 0.15);
     color: var(--success);

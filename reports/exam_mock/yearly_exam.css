@@ -417,6 +417,15 @@
             display: none;
         }
 
+        /* [설계 의도] 결과 화면의 'AI 신규 기출 분석' 2단 배치는 폰 폭에서 칸이 너무 좁아
+           '일반 기/출:'처럼 글자가 꺾였습니다. 폰에서는 위아래 1단으로 쌓습니다.
+           (JS가 인라인 style로 2단을 지정하므로 !important로 덮어씁니다.) */
+        @media (max-width: 600px) {
+            .trend-analysis-grid {
+                grid-template-columns: 1fr !important;
+            }
+        }
+
         .yearly-list-table th {
             padding: 0.7rem 0.9rem;
             text-align: left;

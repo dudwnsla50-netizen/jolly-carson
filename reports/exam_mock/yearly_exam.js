@@ -1410,7 +1410,7 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
             <div style="font-size: 0.88rem; font-weight: 700; color: #ec4899; margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.3rem; text-align: left;">
                 <i data-lucide="brain-circuit" style="width: 15px; height: 15px;"></i> AI 신규 기출 분석 & 학습 취약 진단
             </div>
-            <div style="display: grid; grid-template-columns: 1fr 1.1fr; gap: 0.6rem; margin-top: 0.4rem; text-align: left;">
+            <div class="trend-analysis-grid" style="display: grid; grid-template-columns: 1fr 1.1fr; gap: 0.6rem; margin-top: 0.4rem; text-align: left;">
                 <!-- 왼쪽 컬럼: 정답률 및 시뮬레이션 박스 -->
                 <div style="display: flex; flex-direction: column; gap: 0.4rem;">
                     <!-- 기출 구분별 정답률 -->

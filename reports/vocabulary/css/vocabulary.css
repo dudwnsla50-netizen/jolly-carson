@@ -956,8 +956,9 @@ body[data-theme="light"] {
 }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
 
-/* ======== 반응형 (모바일) ======== */
-@media (max-width: 768px) {
+/* ======== 반응형 (모바일·세로 태블릿) ========
+   갤럭시 탭 세로(약 800px)도 사이드바를 위로 쌓는 배치를 쓰도록 900px까지 적용합니다. */
+@media (max-width: 900px) {
     .header { padding: 16px; }
     .header h1 { font-size: 1.2rem; }
     .stats-bar { padding: 12px 16px; }
@@ -966,18 +967,26 @@ body[data-theme="light"] {
 
     .main-container { flex-direction: column; }
 
+    /* [설계 의도] 예전에는 사이드바를 가로 flex로 두어 '전체 펼치기/접기' 버튼과 토픽 목록이
+       좌우로 엇갈려 배치됐습니다. 폰·세로 태블릿에서는 위아래로 쌓고, 토픽 목록이 길어도
+       용어 목록이 너무 밀리지 않게 높이를 제한해 그 안에서 스크롤합니다. */
     .sidebar {
         width: 100%;
         min-width: unset;
-        max-height: unset;
+        max-height: 45vh;
         position: static;
         border-right: none;
         border-bottom: 1px solid var(--border-color);
         padding: 12px 16px;
+        padding-top: 36px;
         display: flex;
-        flex-wrap: wrap;
+        flex-direction: column;
         gap: 6px;
-        overflow-x: auto;
+        overflow-y: auto;
+    }
+
+    #topic-list {
+        width: 100%;
     }
 
     .sidebar-title { display: none; }
@@ -996,6 +1005,15 @@ body[data-theme="light"] {
     .row-tags { display: none; }
 
     .quality-buttons { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* [설계 의도] 가로 태블릿~작은 PC 폭에서는 사이드바(240px) 옆 용어 행의 고정 폭 칸들이
+   다 들어가지 않아 오른쪽 태그가 잘리고, 검색 바의 버튼도 화면 밖으로 밀렸습니다. */
+@media (max-width: 1100px) {
+    .search-bar { flex-wrap: wrap; }
+    .row-tags { display: none; }
+    /* 영문 풀네임 칸까지 두면 즐겨찾기·숨김·삭제 버튼이 행 밖으로 밀려 잘립니다. */
+    .row-en { display: none; }
 }
 
 @media (max-width: 480px) {
