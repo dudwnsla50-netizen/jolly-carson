@@ -15,6 +15,7 @@ import base64
 import gzip
 import sqlite3
 import time
+import threading
 from datetime import datetime, timedelta
 import urllib.parse
 import urllib.request
@@ -572,38 +573,148 @@ def load_question_topics():
     return _QUESTION_TOPICS_CACHE["data"]
 
 
+def _open_pg_connection():
+    """[설계 의도] PostgreSQL 연결을 새로 엽니다. URL을 개별 파라미터로 디코딩해 비밀번호 특수문자나
+    인코딩으로 인한 오류를 막고, dict 형태로 행을 받도록 RealDictCursor를 씁니다."""
+    raw_url = DATABASE_URL_RAW if DATABASE_URL_RAW else SUPABASE_URL_RAW
+    parsed = urllib.parse.urlparse(raw_url)
+    username = urllib.parse.unquote(parsed.username) if parsed.username else None
+    password = urllib.parse.unquote(parsed.password) if parsed.password else None
+    dbname = urllib.parse.unquote(parsed.path.lstrip("/")) if parsed.path else None
+
+    conn_kwargs = {
+        "dbname": dbname,
+        "user": username,
+        "password": password,
+        "host": parsed.hostname,
+        "port": parsed.port or 5432
+    }
+
+    if parsed.query:
+        query_params = urllib.parse.parse_qs(parsed.query)
+        for k, v in query_params.items():
+            if v:
+                conn_kwargs[k] = v[0]
+
+    conn = psycopg2.connect(**conn_kwargs, cursor_factory=psycopg2.extras.RealDictCursor)
+    conn.set_client_encoding('UTF8')
+    return conn
+
+
+# [설계 의도] PostgreSQL 연결 재사용(연결 풀).
+# 예전에는 API 요청마다 도쿄 Supabase 서버와 TLS 연결·인증을 새로 맺었습니다. 화면 하나가 API를 3~5개
+# 부르면 그만큼 연결 비용이 반복돼 느렸습니다. 다 쓴 연결을 버리지 않고 PG_POOL_MAX_IDLE개까지 보관했다가
+# 다음 요청에 다시 씁니다.
+# psycopg2.pool.ThreadedConnectionPool은 최대 개수를 넘으면 예외를 던져 요청이 실패하므로 쓰지 않습니다.
+# 대신 보관 중인 연결이 없으면 새로 열고(요청이 몰려도 실패하지 않음), 반납 시 보관 칸이 차 있으면 닫습니다.
+PG_POOL_MAX_IDLE = 5
+# 이 시간(초) 넘게 놀던 연결은 Supabase 풀러나 네트워크가 끊었을 수 있어, 꺼낼 때 SELECT 1로 살아 있는지
+# 확인합니다. 최근에 쓴 연결은 확인 없이 바로 써서 왕복 1회를 아낍니다.
+PG_POOL_PING_AFTER_SEC = 30
+_pg_idle_pool = []  # [(연결, 마지막 반납 시각)]
+_pg_pool_lock = threading.Lock()
+
+
+class PooledPgConnection:
+    """[설계 의도] 풀에서 꺼낸 psycopg2 연결을 감싸, 기존 코드의 `with get_db_connection() as conn:`
+    사용법을 그대로 유지하면서 블록이 끝나면 연결을 닫지 않고 풀에 돌려줍니다.
+    psycopg2의 with 동작과 같게, 예외 없이 끝나면 commit, 예외가 나면 rollback 합니다.
+    cursor()/commit()/rollback() 등 나머지 호출은 실제 연결에 그대로 넘깁니다."""
+
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        conn = self._conn
+        if conn is None:
+            return False
+        try:
+            if exc_type is None:
+                conn.commit()
+            else:
+                conn.rollback()
+        except Exception:
+            # 커밋/롤백조차 실패한 연결은 재사용하지 않습니다. 원래 예외가 있으면 그 예외를 우선합니다.
+            self._release(discard=True)
+            if exc_type is None:
+                raise
+            return False
+        self._release(discard=False)
+        return False
+
+    def close(self):
+        """기존 코드의 conn.close() 호출도 '풀에 반납'으로 처리합니다(끝나지 않은 트랜잭션은 롤백)."""
+        if self._conn is None:
+            return
+        try:
+            self._conn.rollback()
+        except Exception:
+            self._release(discard=True)
+            return
+        self._release(discard=False)
+
+    def _release(self, discard):
+        conn, self._conn = self._conn, None
+        _return_pg_connection(conn, discard)
+
+
+def _return_pg_connection(conn, discard=False):
+    """[설계 의도] 다 쓴 연결을 풀에 돌려줍니다. 끊긴 연결, 트랜잭션이 남은 연결, 보관 칸 초과분은 닫습니다."""
+    if conn is None:
+        return
+    healthy = (not discard and not conn.closed
+               and conn.info.transaction_status == psycopg2.extensions.TRANSACTION_STATUS_IDLE)
+    if healthy:
+        with _pg_pool_lock:
+            if len(_pg_idle_pool) < PG_POOL_MAX_IDLE:
+                _pg_idle_pool.append((conn, time.monotonic()))
+                return
+    try:
+        conn.close()
+    except Exception:
+        pass
+
+
+def _checkout_pg_connection():
+    """[설계 의도] 보관 중인 연결이 있으면 꺼내 쓰고, 없거나 모두 끊겨 있으면 새로 엽니다."""
+    while True:
+        with _pg_pool_lock:
+            if not _pg_idle_pool:
+                break
+            conn, returned_at = _pg_idle_pool.pop()  # 가장 최근에 반납된 연결부터(살아 있을 확률이 높음)
+        if conn.closed:
+            continue
+        if time.monotonic() - returned_at > PG_POOL_PING_AFTER_SEC:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                conn.rollback()
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                continue
+        return conn
+    return _open_pg_connection()
+
+
 def get_db_connection():
     """
     [설계 의도]
     DB_TYPE 설정에 따라 SQLite 커넥션 또는 PostgreSQL 커넥션을 유연하게 반환합니다.
-    - PostgreSQL의 경우 URL을 개별 파라미터로 디코딩하여 특수문자나 인코딩으로 인한 오류를 방지하고, 
-      dict 타입 매핑을 위해 RealDictCursor를 제공합니다.
+    - PostgreSQL은 연결 풀에서 꺼낸 연결을 PooledPgConnection으로 감싸 돌려줍니다.
+      `with get_db_connection() as conn:` 블록이 끝나거나 conn.close()를 부르면 풀에 반납됩니다.
     - SQLite의 경우 Row 객체를 바인딩하여 dict-like 조회를 지원합니다.
     """
     if DB_TYPE == "POSTGRES":
-        raw_url = DATABASE_URL_RAW if DATABASE_URL_RAW else SUPABASE_URL_RAW
-        parsed = urllib.parse.urlparse(raw_url)
-        username = urllib.parse.unquote(parsed.username) if parsed.username else None
-        password = urllib.parse.unquote(parsed.password) if parsed.password else None
-        dbname = urllib.parse.unquote(parsed.path.lstrip("/")) if parsed.path else None
-        
-        conn_kwargs = {
-            "dbname": dbname,
-            "user": username,
-            "password": password,
-            "host": parsed.hostname,
-            "port": parsed.port or 5432
-        }
-        
-        if parsed.query:
-            query_params = urllib.parse.parse_qs(parsed.query)
-            for k, v in query_params.items():
-                if v:
-                    conn_kwargs[k] = v[0]
-                    
-        conn = psycopg2.connect(**conn_kwargs, cursor_factory=psycopg2.extras.RealDictCursor)
-        conn.set_client_encoding('UTF8')
-        return conn
+        return PooledPgConnection(_checkout_pg_connection())
     else:
         conn = sqlite3.connect(SQLITE_DB_PATH)
         conn.row_factory = sqlite3.Row
