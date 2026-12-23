@@ -12,6 +12,7 @@ import io
 import math
 import json
 import base64
+import gzip
 import sqlite3
 import time
 from datetime import datetime, timedelta
@@ -639,6 +640,10 @@ def execute_query(cursor, query, params=None):
         cursor.execute(query)
 
 
+# JSON 응답을 gzip으로 압축하는 최소 크기(바이트). 이보다 작으면 압축 비용이 이득보다 큽니다.
+GZIP_MIN_BYTES = 1024
+
+
 class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
     
     def log_message(self, format, *args):
@@ -651,9 +656,17 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS, POST")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
-        self.send_header("Pragma", "no-cache")
-        self.send_header("Expires", "0")
+        # [설계 의도] API 응답은 학습 기록처럼 매번 달라지므로 브라우저에 저장하지 않습니다(no-store).
+        # 반면 JS·CSS·문제 이미지 같은 정적 파일까지 no-store로 두면 화면을 옮길 때마다 전부 새로 내려받아
+        # 느려집니다. 정적 파일은 no-cache(저장하되 매번 서버에 변경 여부 확인)로 두어, 바뀌지 않은 파일은
+        # SimpleHTTPRequestHandler의 Last-Modified/If-Modified-Since 처리로 본문 없는 304만 받게 합니다.
+        # 파일을 고치면 수정 시각이 바뀌므로 배포 직후에도 옛 파일이 보이지 않습니다.
+        if self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
+        else:
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -3492,8 +3505,18 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
     def send_json_response(self, data):
         try:
             response_content = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            # [설계 의도] 학습 이력·통계 JSON은 같은 키가 반복돼 gzip으로 1/15 수준까지 줄어듭니다
+            # (예: /api/quiz/stats 1.6MB -> 107KB). 브라우저가 gzip을 받는다고 알린 경우에만 압축하고,
+            # 아주 작은 응답은 압축 이득보다 비용이 커서 그대로 보냅니다. 압축 레벨 5는 속도와 크기의 절충입니다.
+            use_gzip = (len(response_content) >= GZIP_MIN_BYTES
+                        and "gzip" in self.headers.get("Accept-Encoding", ""))
+            if use_gzip:
+                response_content = gzip.compress(response_content, compresslevel=5)
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            if use_gzip:
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(response_content)))
             self.end_headers()
             self.wfile.write(response_content)

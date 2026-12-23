@@ -11,7 +11,8 @@
 
     <!-- Chart.js 및 Lucide Icons CDN 탑재 -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- 아이콘 라이브러리: 버전 고정(예기치 않은 업데이트 방지) + defer(화면 그리기 막지 않음). 로드 직후 이미 그려진 아이콘을 한 번 렌더링 -->
+    <script defer src="https://cdn.jsdelivr.net/npm/lucide@1.95.0/dist/umd/lucide.min.js" onload="lucide.createIcons()"></script>
     <script src="../js/data/new_trend_mapping.js"></script>
 </head>
 

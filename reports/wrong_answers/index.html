@@ -10,7 +10,8 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;800&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap"
         rel="stylesheet">
     <!-- Lucide Icons 로드 -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- 아이콘 라이브러리: 버전 고정(예기치 않은 업데이트 방지) + defer(화면 그리기 막지 않음). 로드 직후 이미 그려진 아이콘을 한 번 렌더링 -->
+    <script defer src="https://cdn.jsdelivr.net/npm/lucide@1.95.0/dist/umd/lucide.min.js" onload="lucide.createIcons()"></script>
     <!-- 전역 스타일 및 공통 테마 대응을 위해 CSS 링크 -->
     <link rel="stylesheet" href="../css/dashboard_common.css">
     <link rel="stylesheet" href="review.css">
