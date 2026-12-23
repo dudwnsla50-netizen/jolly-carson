@@ -45,6 +45,9 @@ const SUBJECTS = {
     'SC': { name: '보안', range: [101, 120] }
 };
 
+// 풀이 화면 헤더용 과목 축약명
+const SUBJECT_SHORT_NAMES = { PM: '사업', SE: '소공', DB: 'DB', SA: '시구', SC: '보안' };
+
 // 과목 범위 슬라이싱 옵션
 const SUBJECT_RANGES = {
     'ALL': { name: '전체 (120문항)', range: [1, 120] },
@@ -992,10 +995,12 @@ function renderQuestion() {
 
     const subInfo = getSubjectInfo(q.question_num);
     const tag = document.getElementById('current-subject-tag');
-    tag.innerText = subInfo.name;
+    // 풀이 화면 헤더는 공간 절약을 위해 축약명으로 표시하고, 전체 과목명은 마우스 오버 툴팁으로 제공합니다.
+    tag.innerText = SUBJECT_SHORT_NAMES[subInfo.code] || subInfo.name;
+    tag.title = subInfo.name;
     tag.style.background = getSubjectGradient(subInfo.code);
 
-    document.getElementById('current-q-num-label').innerText = `${q.question_num}번 문항`;
+    document.getElementById('current-q-num-label').innerText = `${q.question_num}번`;
 
     // 다음 해 출제 확률 칩(공식 개념·세부 주제) - 같은 문항을 다시 그릴 때(보기 선택 등)는 펼침 상태를 유지하기 위해 새로 그리지 않습니다.
     const forecastChip = document.getElementById('current-q-forecast-chip');
