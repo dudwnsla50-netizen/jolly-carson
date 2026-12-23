@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>년도별 120제 모의고사</title>
+    <title>연도별 모의고사</title>
     <!-- Google Fonts -->
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;600;800&display=swap"
@@ -24,7 +24,8 @@
                 <i data-lucide="arrow-left" style="width: 16px; height: 16px;"></i> 대시보드로 돌아가기
             </a>
             <h1 id="view-title">
-                년도별 120제 모의고사
+                연도별 모의고사
+                <span class="view-title-actions">
                 <a href="importance_list.html" class="importance-list-btn" title="중요도 기준으로 문제·정답·해설을 리스트로 보기">
                     <i data-lucide="list" style="width: 14px; height: 14px;"></i> 중요도 리스트
                 </a>
@@ -34,6 +35,7 @@
                 <button type="button" id="view-mode-list-btn" class="view-mode-btn active" onclick="switchExamViewMode('list')" title="연도·과목별 리스트로 보기">
                     <i data-lucide="list"></i>
                 </button>
+                </span>
             </h1>
             <p class="subtitle" id="view-subtitle">연도별 1회분 기출문제(120문항) 전체 또는 과목 범위를 선택해 타이머 측정과 함께 응시합니다.</p>
         </header>
@@ -67,9 +69,9 @@
                         <tr id="yearly-list-th-row">
                             <th data-sort-key="year">연도 <span class="sort-icon"></span></th>
                             <th data-sort-key="subject">과목 <span class="sort-icon"></span></th>
-                            <th data-sort-key="recent">정답수(최근/최고) <span class="sort-icon"></span></th>
-                            <th data-sort-key="practiceCount">연습 횟수 <span class="sort-icon"></span></th>
-                            <th data-sort-key="lastAttempt">최근 연습일 <span class="sort-icon"> ▲</span></th>
+                            <th data-sort-key="recent"><span class="th-long">정답수(최근/최고)</span><span class="th-short">최근/최고</span> <span class="sort-icon"></span></th>
+                            <th data-sort-key="practiceCount"><span class="th-long">연습 횟수</span><span class="th-short">횟수</span> <span class="sort-icon"></span></th>
+                            <th data-sort-key="lastAttempt"><span class="th-long">최근 연습일</span><span class="th-short">최근일</span> <span class="sort-icon"> ▲</span></th>
                             <th>풀기</th>
                         </tr>
                     </thead>

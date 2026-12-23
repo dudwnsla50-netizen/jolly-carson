@@ -303,6 +303,14 @@
             margin-top: 1.2rem;
         }
 
+        /* [설계 의도] 제목 옆 버튼 3개(중요도 리스트·카드·리스트)를 한 묶음으로 둡니다. 좁은 화면에서
+           버튼 하나만 다음 줄로 떨어지지 않고, 묶음 전체가 제목 아래 줄로 함께 내려갑니다. */
+        .view-title-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
         /* 카드형 / 리스트형 보기 전환 토글 (아이콘 전용, 제목 옆 중요도 리스트 버튼과 나란히 배치) */
         .view-mode-btn {
             display: inline-flex;
@@ -384,6 +392,29 @@
                 font-size: 0.68rem;
                 white-space: nowrap;
             }
+
+            /* [설계 의도] table-layout: fixed는 열 폭을 똑같이 나눠, 360px 화면에서 마지막 '시작' 버튼이
+               잘렸습니다. 숫자만 들어가는 열은 좁게, 버튼 열은 넓게 직접 나눕니다(합계 100%). */
+            .yearly-list-table th:nth-child(1) { width: 12%; }
+            .yearly-list-table th:nth-child(2) { width: 15%; }
+            .yearly-list-table th:nth-child(3) { width: 19%; }
+            .yearly-list-table th:nth-child(4) { width: 13%; }
+            .yearly-list-table th:nth-child(5) { width: 20%; }
+            .yearly-list-table th:nth-child(6) { width: 21%; }
+
+            /* 좁은 열에서 머리글이 세 줄로 늘어나지 않게 짧은 이름으로 바꾸고, 버튼 아이콘은 뺍니다. */
+            .yearly-list-table .th-long,
+            .yearly-list-start-icon {
+                display: none;
+            }
+
+            .yearly-list-table th .th-short {
+                display: inline;
+            }
+        }
+
+        .yearly-list-table .th-short {
+            display: none;
         }
 
         .yearly-list-table th {
@@ -1614,4 +1645,4 @@
         body[data-theme="light"] .badge-subject {
             background: rgba(0,0,0,0.04);
             border-color: rgba(0,0,0,0.08);
-        }
+        }

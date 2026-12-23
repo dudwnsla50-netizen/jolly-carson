@@ -648,7 +648,7 @@ function renderYearlyListTable() {
                 <td>${row.recent} / ${row.max}</td>
                 <td>${row.practiceCount}회</td>
                 <td>${lastAttemptText}</td>
-                <td><button type="button" class="yearly-list-start-btn" onclick="event.stopPropagation(); startYearlyExamFromList(${row.year}, '${row.subjectCode}')">📝 시작</button></td>
+                <td><button type="button" class="yearly-list-start-btn" onclick="event.stopPropagation(); startYearlyExamFromList(${row.year}, '${row.subjectCode}')"><span class="yearly-list-start-icon">📝 </span>시작</button></td>
             </tr>
         `;
     }).join('');
