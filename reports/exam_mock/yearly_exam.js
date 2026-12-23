@@ -1343,8 +1343,10 @@ function syncPendingSubmits() {
 function renderResultReport(result, practiceCount, isFromHistory = false) {
     document.getElementById('result-exam-title').innerText = `${result.exam_year}년도 학습상세분석`;
 
-    document.getElementById('result-score-val').innerText = `${result.correct_count}`;
-    document.getElementById('result-correct-val').innerText = `${result.correct_count} / ${result.total_questions}`;
+    // 맞춘 문항 칸에 정답률을 함께 표시합니다(예: 24 / 25 · 96%).
+    const correctRate = result.total_questions ? Math.round(result.correct_count / result.total_questions * 100) : 0;
+    document.getElementById('result-correct-val').innerHTML =
+        `${result.correct_count} / ${result.total_questions}<span class="result-meta-rate">${correctRate}%</span>`;
     document.getElementById('result-time-val').innerText = formatTotalTime(result.total_time);
     document.getElementById('result-attempt-val').innerText = `${practiceCount}회차`;
 

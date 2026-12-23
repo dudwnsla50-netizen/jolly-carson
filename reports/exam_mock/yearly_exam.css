@@ -1050,8 +1050,8 @@
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 0.5rem;
-            max-width: 480px;
-            margin: 0 auto 0.6rem;
+            max-width: 520px;
+            margin: 0.2rem auto 0.8rem;
         }
 
         .result-meta-box {
@@ -1070,6 +1070,18 @@
         .result-meta-val {
             font-size: 0.92rem;
             font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .result-meta-score {
+            color: var(--accent-violet);
+        }
+
+        .result-meta-rate {
+            margin-left: 0.3rem;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #10b981;
         }
 
         /* 과목별 분석 */
@@ -1370,7 +1382,18 @@
                 grid-template-columns: repeat(2, 1fr);
             }
             .result-meta-grid {
-                grid-template-columns: 1fr;
+                gap: 0.35rem;
+            }
+            .result-meta-box {
+                padding: 0.45rem 0.3rem;
+            }
+            .result-meta-val {
+                font-size: 0.85rem;
+            }
+            /* 120문항(120 / 120)일 때 칸을 넘지 않도록 정답률은 다음 줄로 */
+            .result-meta-rate {
+                display: block;
+                margin-left: 0;
             }
         }
 
