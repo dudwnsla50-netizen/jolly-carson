@@ -47,17 +47,6 @@
                         <div class="result-chip-row" id="result-chip-row"></div>
                     </div>
 
-                    <!-- OMR 반응 보드: 문항을 누르면 오른쪽(모바일은 아래) 상세 패널에 지문·해설이 표시됩니다. -->
-                    <div class="result-summary-card result-omr-card">
-                        <h3 class="result-card-title">
-                            <i data-lucide="grid" style="width: 14px; height: 14px;"></i> OMR 반응 보드
-                            <span class="omr-legend"><span class="omr-legend-dot is-correct"></span>맞음 <span class="omr-legend-dot is-wrong"></span>틀림</span>
-                        </h3>
-                        <div id="omr-board-grid" class="omr-board-grid">
-                            <!-- JS에서 동적 주입 -->
-                        </div>
-                    </div>
-
                     <!-- AI 진단 + (두 과목 이상일 때) 과목별 분석 표 -->
                     <div class="result-summary-card result-ai-card">
                         <div class="trend-analysis-card" id="trend-analysis-card-container">
@@ -67,6 +56,17 @@
 
                     <!-- 오답 재발 추적 카드 (from_history 시 활성화) -->
                     <div id="recurrence-tracking-card" style="display: none; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 0.7rem;">
+                    </div>
+
+                    <!-- OMR 반응 보드: 문항을 누르면 오른쪽(모바일은 아래) 상세 패널에 지문·해설이 표시됩니다. -->
+                    <div class="result-summary-card result-omr-card">
+                        <h3 class="result-card-title">
+                            <i data-lucide="grid" style="width: 14px; height: 14px;"></i> OMR 반응 보드
+                            <span class="omr-legend"><span class="omr-legend-dot is-correct"></span>맞음 <span class="omr-legend-dot is-wrong"></span>틀림</span>
+                        </h3>
+                        <div id="omr-board-grid" class="omr-board-grid">
+                            <!-- JS에서 동적 주입 -->
+                        </div>
                     </div>
                 </div>
 
