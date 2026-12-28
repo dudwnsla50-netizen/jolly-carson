@@ -296,6 +296,7 @@ function initResultPage() {
             dbName: 'jc_result_sketch',
             // 서버에도 저장해 태블릿에서 쓴 필기를 PC에서도 봅니다.
             remote: '/api/result-sketches',
+            inlineClear: true,
             avoidTopEl: '.result-omr-card',
             avoidTopMedia: '(max-width: 990px)'
         });

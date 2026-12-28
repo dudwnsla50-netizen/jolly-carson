@@ -62,3 +62,13 @@ body[data-theme="light"] .sketch-dot.dot-blue { background: #0969da; }
 
 /* 화면 상황상 펜 필기를 쓰지 않을 때(예: 오답 복습의 목록 화면) 동그라미 버튼을 숨깁니다 */
 .pen-sketch-off .sketch-fab-wrap { display: none !important; }
+
+/* 펜 메뉴가 없는 PC에서 문제 위 필기를 지우는 버튼(학습상세분석) */
+.sketch-inline-clear {
+    display: inline-flex; align-items: center; min-height: 32px; margin-top: 0.4rem; padding: 0 0.7rem;
+    border: 1px solid rgba(248, 113, 113, 0.4); border-radius: 6px; background: transparent;
+    color: #f87171; font-size: 0.75rem; font-weight: 700; font-family: inherit; cursor: pointer;
+}
+.sketch-inline-clear:hover { background: rgba(248, 113, 113, 0.1); }
+.sketch-inline-clear[hidden] { display: none; }
+body[data-theme="light"] .sketch-inline-clear { color: #d1242f; border-color: rgba(209, 36, 47, 0.4); }

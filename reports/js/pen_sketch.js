@@ -162,7 +162,7 @@
         qnum: null,
         order: null,
         tool: 'pen',         // pen | hl | eraser
-        color: 'ink',
+        color: 'red',        // 기본 펜 색: 빨간색
         enabled: true,
         undoStack: {},       // { question_num: [strokes 스냅샷...] }
         active: null,        // 진행 중인 획 { stroke, scale, lastX, lastY, startTs, dist, erasing }
@@ -179,6 +179,8 @@
             if (opts.dbName) SketchStore.dbName = opts.dbName;
             // options.remote: 서버 저장 API 경로(있으면 필기를 서버와 동기화해 다른 기기·PC에서도 보임)
             this.remote = opts.remote || null;
+            // options.inlineClear: 펜 메뉴가 없는 PC에서도 지울 수 있게, 필기가 있는 문항 아래에 "필기 지우기" 버튼을 둡니다.
+            this.inlineClear = !!opts.inlineClear;
             this.area = opts.areaId ? document.getElementById(opts.areaId) : (opts.hostId ? null : document.getElementById('sketch-area'));
             this.host = opts.hostId ? document.getElementById(opts.hostId) : this.area;
             this.toolbar = document.getElementById('sketch-toolbar');
@@ -200,6 +202,7 @@
                     if (!this.drafts[k]) this.drafts[k] = all[k];
                 });
                 this.redraw();
+                this.updateInlineClear();
             });
 
             this.bindToolbar();
@@ -226,6 +229,15 @@
 
         showToolbar() {
             if (this.toolbar && this.toolbar.hidden) this.toolbar.hidden = false;
+            this.updateInlineClear();
+        },
+
+        // PC(펜 메뉴가 안 보이는 화면)에서 현재 문항에 필기가 있을 때만 "문제 위 필기 지우기" 버튼을 보여줍니다.
+        updateInlineClear() {
+            const btn = this.inlineClearBtn;
+            if (!btn) return;
+            const menuVisible = this.toolbar && !this.toolbar.hidden;
+            btn.hidden = menuVisible || !hasInk(this.drafts[this.qnum]);
         },
 
         // 새로 그려진 필기 영역(지문+보기를 감싼 요소)에 캔버스를 옮겨 붙입니다(hostId 방식에서 사용).
@@ -234,6 +246,19 @@
             this.area = el;
             this.active = null;
             el.appendChild(this.canvas);
+            if (this.inlineClear) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'sketch-inline-clear';
+                btn.hidden = true;
+                btn.textContent = '✕ 문제 위 필기 지우기';
+                btn.addEventListener('click', () => {
+                    if (!window.confirm('이 문항의 문제 위 필기를 모두 지울까요?')) return;
+                    this.clearCurrent();
+                });
+                el.insertAdjacentElement('afterend', btn);
+                this.inlineClearBtn = btn;
+            }
             if (this.resizeObserver) {
                 this.resizeObserver.disconnect();
                 this.resizeObserver.observe(el);
@@ -614,6 +639,7 @@
         },
 
         updateToolbarState() {
+            this.updateInlineClear();
             if (!this.toolbar) return;
             this.toolbar.classList.toggle('is-off', !this.enabled);
             // 동그라미 버튼은 필기가 켜져 있을 때 강조되고, 현재 펜 색을 테두리로 보여줍니다.
