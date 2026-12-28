@@ -1,0 +1,635 @@
+/**
+ * [설계 의도] 연도별 모의고사 "지문 위 손글씨 필기" 모듈.
+ *
+ * - 풀이 화면(yearly_practice.html): 태블릿 펜(S펜 등, pointerType === 'pen')으로만 지문·보기 위에 필기합니다.
+ *   손가락은 기존처럼 스크롤/보기 선택에 쓰이고, 손바닥 터치는 무시됩니다(손바닥은 pointerType === 'touch').
+ *   펜을 짧게 톡 치는 동작은 필기가 아니라 클릭으로 취급해, 펜으로도 보기를 고를 수 있습니다.
+ * - 필기는 선(획) 좌표 JSON으로 저장합니다. 이미지보다 훨씬 작고 화면 크기가 달라도 선명하게 다시 그릴 수 있습니다.
+ *   풀이 중에는 IndexedDB에 즉시 저장해 새로고침·네트워크 끊김에도 남고, 답안 제출 시 서버로 함께 보냅니다.
+ * - 결과 화면(yearly_result.html, PC 포함)에서는 보기 전용으로, 필기할 당시의 지문·보기 배치를 같은 폭으로
+ *   다시 그린 뒤 그 위에 필기를 겹쳐 보여줍니다.
+ *
+ * 저장 형식(문항 1개): { v:1, w:기준폭, h:기준높이, order:[보기 표시 순서], strokes:[{ t:'pen'|'hl', c:'ink'|'red'|'blue'|'hl', p:[x,y,압력(0~100), ...] }] }
+ * 색은 hex가 아닌 키로 저장해, 다크/라이트 테마가 바뀌어도 기본 잉크가 배경에 묻히지 않게 합니다.
+ */
+(function () {
+    'use strict';
+
+    const DB_NAME = 'jc_yearly_sketch';
+    const STORE = 'drafts';
+    const ENABLED_KEY = 'jc_sketch_enabled';
+    const PEN_BASE_WIDTH = 2.4;
+    const HL_WIDTH = 16;
+    const ERASE_RADIUS = 12;
+    const MAX_UNDO = 50;
+    const TAP_SLOP = 4;   // 이 거리(px) 미만으로 움직인 펜 터치는 필기가 아니라 클릭으로 봅니다.
+
+    function isLightTheme() {
+        return document.body && document.body.getAttribute('data-theme') === 'light';
+    }
+
+    function resolveColor(key) {
+        switch (key) {
+            case 'red': return isLightTheme() ? '#d1242f' : '#f87171';
+            case 'blue': return isLightTheme() ? '#0969da' : '#60a5fa';
+            case 'hl': return isLightTheme() ? '#facc15' : '#fde047';
+            default: return isLightTheme() ? '#111827' : '#f8fafc';
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // IndexedDB 임시 저장소 (풀이 중 문항별 필기). 실패하면(사생활 보호 모드 등) 메모리에만 둡니다.
+    // ---------------------------------------------------------------
+    const SketchStore = {
+        _dbPromise: null,
+        open() {
+            if (this._dbPromise) return this._dbPromise;
+            this._dbPromise = new Promise((resolve) => {
+                try {
+                    const req = indexedDB.open(DB_NAME, 1);
+                    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => resolve(null);
+                } catch (e) {
+                    resolve(null);
+                }
+            });
+            return this._dbPromise;
+        },
+        _tx(mode, fn) {
+            return this.open().then(db => new Promise((resolve) => {
+                if (!db) return resolve(null);
+                try {
+                    const tx = db.transaction(STORE, mode);
+                    const result = fn(tx.objectStore(STORE));
+                    tx.oncomplete = () => resolve(result && result.__value !== undefined ? result.__value : result);
+                    tx.onerror = () => resolve(null);
+                    tx.onabort = () => resolve(null);
+                } catch (e) {
+                    resolve(null);
+                }
+            }));
+        },
+        getAll() {
+            const out = { __value: {} };
+            return this._tx('readonly', store => {
+                const req = store.openCursor();
+                req.onsuccess = () => {
+                    const cur = req.result;
+                    if (cur) {
+                        out.__value[cur.key] = cur.value;
+                        cur.continue();
+                    }
+                };
+                return out;
+            }).then(v => v || {});
+        },
+        put(key, value) { return this._tx('readwrite', store => { store.put(value, key); }); },
+        del(key) { return this._tx('readwrite', store => { store.delete(key); }); },
+        clear() { return this._tx('readwrite', store => { store.clear(); }); }
+    };
+
+    // ---------------------------------------------------------------
+    // 공통 그리기
+    // ---------------------------------------------------------------
+    function drawStroke(ctx, stroke, scale) {
+        const p = stroke.p || [];
+        if (p.length < 3) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = resolveColor(stroke.c);
+        ctx.fillStyle = ctx.strokeStyle;
+
+        if (stroke.t === 'hl') {
+            // 형광펜은 겹치는 구간이 진해지지 않도록 한 경로로 한 번에 그립니다.
+            ctx.globalAlpha = 0.35;
+            ctx.lineWidth = HL_WIDTH * scale;
+            ctx.beginPath();
+            ctx.moveTo(p[0] * scale, p[1] * scale);
+            if (p.length === 3) ctx.lineTo(p[0] * scale + 0.1, p[1] * scale);
+            for (let i = 3; i < p.length; i += 3) ctx.lineTo(p[i] * scale, p[i + 1] * scale);
+            ctx.stroke();
+        } else {
+            const widthAt = (pr) => PEN_BASE_WIDTH * (0.45 + 0.9 * (pr / 100)) * scale;
+            if (p.length === 3) {
+                ctx.beginPath();
+                ctx.arc(p[0] * scale, p[1] * scale, widthAt(p[2]) / 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            for (let i = 3; i < p.length; i += 3) {
+                ctx.beginPath();
+                ctx.lineWidth = widthAt((p[i - 1] + p[i + 2]) / 2);
+                ctx.moveTo(p[i - 3] * scale, p[i - 2] * scale);
+                ctx.lineTo(p[i] * scale, p[i + 1] * scale);
+                ctx.stroke();
+            }
+        }
+        ctx.restore();
+    }
+
+    function sizeCanvas(canvas, cssW, cssH) {
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.round(cssW * dpr));
+        const h = Math.max(1, Math.round(cssH * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+        }
+        canvas.style.width = cssW + 'px';
+        canvas.style.height = cssH + 'px';
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return ctx;
+    }
+
+    function hasInk(data) {
+        return !!(data && Array.isArray(data.strokes) && data.strokes.length > 0);
+    }
+
+    // ---------------------------------------------------------------
+    // 풀이 화면: 펜 입력
+    // ---------------------------------------------------------------
+    const Pad = {
+        area: null,
+        canvas: null,
+        ctx: null,
+        toolbar: null,
+        drafts: {},          // { question_num: data }
+        loaded: null,        // 초기 IndexedDB 로드 Promise
+        qnum: null,
+        order: null,
+        tool: 'pen',         // pen | hl | eraser
+        color: 'ink',
+        enabled: true,
+        undoStack: {},       // { question_num: [strokes 스냅샷...] }
+        active: null,        // 진행 중인 획 { stroke, scale, lastX, lastY, startTs, dist, erasing }
+        suppressClickUntil: 0,
+        saveTimer: null,
+
+        init() {
+            this.area = document.getElementById('sketch-area');
+            this.toolbar = document.getElementById('sketch-toolbar');
+            if (!this.area) return;
+
+            this.canvas = document.createElement('canvas');
+            this.canvas.className = 'sketch-canvas';
+            this.canvas.setAttribute('aria-hidden', 'true');
+            this.area.appendChild(this.canvas);
+
+            this.enabled = localStorage.getItem(ENABLED_KEY) !== 'off';
+            this.loaded = SketchStore.getAll().then(all => {
+                // 새 시험으로 초기화됐다면 이전 시험의 필기는 불러오지 않습니다.
+                if (this.wasReset) return;
+                // 사용자가 이미 그린 필기(로드 전에 그린 것)가 있으면 덮어쓰지 않습니다.
+                Object.keys(all).forEach(k => {
+                    if (!this.drafts[k]) this.drafts[k] = all[k];
+                });
+                this.redraw();
+            });
+
+            this.bindToolbar();
+            this.bindPointer();
+
+            // 지문 길이·화면 폭이 바뀌면 캔버스 크기를 다시 맞춥니다.
+            if (window.ResizeObserver) {
+                new ResizeObserver(() => this.redraw()).observe(this.area);
+            } else {
+                window.addEventListener('resize', () => this.redraw());
+            }
+
+            // 터치 화면(태블릿·폰)이면 도구 막대를 보여주고, PC라도 펜 입력이 감지되면 그때 보여줍니다.
+            const coarse = window.matchMedia && window.matchMedia('(any-pointer: coarse)').matches;
+            if (coarse) this.showToolbar();
+            document.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'pen') this.showToolbar();
+            }, { capture: true, passive: true });
+
+            this.applyEnabledState();
+        },
+
+        showToolbar() {
+            if (this.toolbar && this.toolbar.hidden) this.toolbar.hidden = false;
+        },
+
+        // 새 시험을 시작할 때 이전 시험의 필기를 모두 지웁니다.
+        resetSession() {
+            this.wasReset = true;
+            this.drafts = {};
+            this.undoStack = {};
+            SketchStore.clear();
+            this.redraw();
+        },
+
+        showQuestion(q, order) {
+            if (!q) return;
+            this.qnum = Number(q.question_num);
+            this.order = Array.isArray(order) ? order.slice() : null;
+            this.active = null;
+            // 지문/보기 DOM이 바뀐 직후라 다음 프레임에 크기를 재서 다시 그립니다.
+            requestAnimationFrame(() => this.redraw());
+            this.updateToolbarState();
+        },
+
+        currentData(create) {
+            let d = this.drafts[this.qnum];
+            if (!d && create) {
+                const rect = this.area.getBoundingClientRect();
+                d = { v: 1, w: Math.round(rect.width), h: Math.round(rect.height), order: this.order, strokes: [] };
+                this.drafts[this.qnum] = d;
+            }
+            return d;
+        },
+
+        scaleFor(d) {
+            const rect = this.area.getBoundingClientRect();
+            return d && d.w ? rect.width / d.w : 1;
+        },
+
+        redraw() {
+            if (!this.area || !this.canvas) return;
+            const rect = this.area.getBoundingClientRect();
+            this.ctx = sizeCanvas(this.canvas, rect.width, rect.height);
+            this.ctx.clearRect(0, 0, rect.width, rect.height);
+            const d = this.drafts[this.qnum];
+            if (!hasInk(d)) return;
+            const scale = rect.width / d.w;
+            d.strokes.forEach(s => drawStroke(this.ctx, s, scale));
+        },
+
+        pushUndo() {
+            const d = this.currentData(false);
+            const stack = this.undoStack[this.qnum] || (this.undoStack[this.qnum] = []);
+            stack.push(d ? JSON.stringify(d.strokes) : '[]');
+            if (stack.length > MAX_UNDO) stack.shift();
+        },
+
+        persist() {
+            const qnum = this.qnum;
+            clearTimeout(this.saveTimer);
+            this.saveTimer = setTimeout(() => {
+                const d = this.drafts[qnum];
+                if (hasInk(d)) SketchStore.put(qnum, d);
+                else {
+                    delete this.drafts[qnum];
+                    SketchStore.del(qnum);
+                }
+            }, 250);
+            this.updateToolbarState();
+        },
+
+        bindPointer() {
+            const area = this.area;
+
+            area.addEventListener('pointerdown', (e) => {
+                if (e.pointerType !== 'pen' || !this.enabled || this.qnum === null) return;
+                // S펜 옆 버튼(보조 버튼) 또는 펜 뒤쪽 지우개 끝이면 지우개로 동작합니다.
+                const erasing = this.tool === 'eraser' || (e.buttons & 2) || (e.buttons & 32);
+                // 여기서는 포인터 캡처를 하지 않습니다. 캡처하면 펜으로 톡 친 클릭이 보기 버튼이 아닌
+                // 필기 영역으로 가 버려 보기가 선택되지 않습니다. 실제로 긋기 시작하면(pointermove) 캡처합니다.
+                e.preventDefault();
+
+                if (erasing) {
+                    this.pushUndo();
+                    this.active = { erasing: true, removed: 0, startTs: Date.now(), dist: 0, lastX: e.clientX, lastY: e.clientY };
+                    this.eraseAt(e);
+                    return;
+                }
+
+                const d = this.currentData(true);
+                const scale = this.scaleFor(d);
+                const pt = this.toRef(e, scale);
+                const stroke = { t: this.tool === 'hl' ? 'hl' : 'pen', c: this.tool === 'hl' ? 'hl' : this.color, p: [pt.x, pt.y, pt.pr] };
+                this.active = { stroke, scale, startTs: Date.now(), dist: 0, lastX: e.clientX, lastY: e.clientY };
+            });
+
+            area.addEventListener('pointermove', (e) => {
+                const a = this.active;
+                if (!a || e.pointerType !== 'pen') return;
+                e.preventDefault();
+                if (!a.captured && a.dist >= TAP_SLOP) {
+                    a.captured = true;
+                    try { area.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+                }
+                const events = (typeof e.getCoalescedEvents === 'function' && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+                events.forEach(ev => {
+                    a.dist += Math.hypot(ev.clientX - a.lastX, ev.clientY - a.lastY);
+                    a.lastX = ev.clientX;
+                    a.lastY = ev.clientY;
+                    if (a.erasing) {
+                        this.eraseAt(ev);
+                        return;
+                    }
+                    const pt = this.toRef(ev, a.scale);
+                    const p = a.stroke.p;
+                    const px = p[p.length - 3], py = p[p.length - 2];
+                    // 너무 촘촘한 점은 버려 용량을 줄입니다(기준 좌표 1px 미만).
+                    if (Math.hypot(pt.x - px, pt.y - py) < 1) return;
+                    p.push(pt.x, pt.y, pt.pr);
+                    // 진행 중인 획은 마지막 구간만 이어 그립니다.
+                    drawStroke(this.ctx, { t: a.stroke.t, c: a.stroke.c, p: p.slice(-6) }, a.scale);
+                });
+            });
+
+            const finish = (e) => {
+                const a = this.active;
+                if (!a || e.pointerType !== 'pen') return;
+                this.active = null;
+                // 거의 움직이지 않은 짧은 터치는 클릭으로, 스크롤 등으로 취소된 미세한 터치는 버립니다.
+                const isTap = a.dist < TAP_SLOP && ((Date.now() - a.startTs) < 300 || e.type === 'pointercancel');
+
+                if (a.erasing) {
+                    if (a.removed > 0) {
+                        this.suppressClickUntil = Date.now() + 400;
+                        this.persist();
+                    } else {
+                        // 지운 것이 없으면 실행 취소 기록도 남기지 않습니다.
+                        const stack = this.undoStack[this.qnum];
+                        if (stack) stack.pop();
+                        if (!isTap) this.suppressClickUntil = Date.now() + 400;
+                    }
+                    return;
+                }
+
+                if (isTap) {
+                    // 펜으로 톡 친 것은 필기가 아니라 클릭(보기 선택 등)으로 취급합니다.
+                    const d = this.currentData(false);
+                    if (d && !hasInk(d)) delete this.drafts[this.qnum];
+                    this.redraw();
+                    return;
+                }
+
+                const d = this.currentData(true);
+                this.pushUndo();
+                d.strokes.push(a.stroke);
+                const rect = this.area.getBoundingClientRect();
+                d.h = Math.max(d.h || 0, Math.round(rect.height / a.scale));
+                this.suppressClickUntil = Date.now() + 400;
+                this.redraw();
+                this.persist();
+            };
+            area.addEventListener('pointerup', finish);
+            area.addEventListener('pointercancel', finish);
+
+            // 펜으로 긋는 동안 화면이 스크롤되지 않도록, 같은 접촉의 touchmove를 막습니다(pointermove가 먼저 와서 거리가 갱신됨).
+            // touchstart는 막지 않습니다. 막으면 펜으로 톡 친 클릭까지 사라져 보기를 고를 수 없습니다.
+            area.addEventListener('touchmove', (e) => {
+                const a = this.active;
+                if (a && (a.erasing || a.dist >= TAP_SLOP)) e.preventDefault();
+            }, { passive: false });
+
+            // 필기 획을 끝낸 위치가 보기 버튼이어도 보기가 선택되지 않게 합니다.
+            area.addEventListener('click', (e) => {
+                if (Date.now() < this.suppressClickUntil) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            }, true);
+            area.addEventListener('contextmenu', (e) => {
+                if (this.enabled && e.pointerType === 'pen') e.preventDefault();
+            });
+        },
+
+        toRef(e, scale) {
+            const rect = this.area.getBoundingClientRect();
+            const pr = (e.pressure && e.pressure > 0) ? e.pressure : 0.5;
+            return {
+                x: Math.round((e.clientX - rect.left) / scale * 10) / 10,
+                y: Math.round((e.clientY - rect.top) / scale * 10) / 10,
+                pr: Math.round(pr * 100)
+            };
+        },
+
+        eraseAt(e) {
+            const d = this.currentData(false);
+            if (!hasInk(d)) return;
+            const scale = this.scaleFor(d);
+            const pt = this.toRef(e, scale);
+            const r = ERASE_RADIUS / scale;
+            const before = d.strokes.length;
+            d.strokes = d.strokes.filter(s => {
+                const p = s.p;
+                for (let i = 0; i < p.length; i += 3) {
+                    if (Math.abs(p[i] - pt.x) <= r && Math.abs(p[i + 1] - pt.y) <= r) return false;
+                }
+                return true;
+            });
+            if (d.strokes.length !== before) {
+                this.active.removed += before - d.strokes.length;
+                this.redraw();
+            }
+        },
+
+        undo() {
+            const stack = this.undoStack[this.qnum];
+            if (!stack || !stack.length) return;
+            const d = this.currentData(true);
+            d.strokes = JSON.parse(stack.pop());
+            this.redraw();
+            this.persist();
+        },
+
+        clearCurrent() {
+            const d = this.currentData(false);
+            if (!hasInk(d)) return;
+            this.pushUndo();
+            d.strokes = [];
+            this.redraw();
+            this.persist();
+        },
+
+        setTool(tool, color) {
+            this.tool = tool;
+            if (color) this.color = color;
+            if (!this.enabled) {
+                this.enabled = true;
+                localStorage.setItem(ENABLED_KEY, 'on');
+                this.applyEnabledState();
+            }
+            this.updateToolbarState();
+        },
+
+        toggleEnabled() {
+            this.enabled = !this.enabled;
+            localStorage.setItem(ENABLED_KEY, this.enabled ? 'on' : 'off');
+            this.applyEnabledState();
+        },
+
+        applyEnabledState() {
+            if (this.area) this.area.classList.toggle('is-sketching', this.enabled);
+            this.updateToolbarState();
+        },
+
+        bindToolbar() {
+            if (!this.toolbar) return;
+            this.toolbar.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-sketch]');
+                if (!btn) return;
+                const action = btn.dataset.sketch;
+                if (action === 'toggle') this.toggleEnabled();
+                else if (action === 'pen') this.setTool('pen', btn.dataset.color);
+                else if (action === 'hl') this.setTool('hl');
+                else if (action === 'eraser') this.setTool('eraser');
+                else if (action === 'undo') this.undo();
+                else if (action === 'clear') this.clearCurrent();
+            });
+        },
+
+        updateToolbarState() {
+            if (!this.toolbar) return;
+            this.toolbar.classList.toggle('is-off', !this.enabled);
+            this.toolbar.querySelectorAll('[data-sketch]').forEach(btn => {
+                const a = btn.dataset.sketch;
+                let on = false;
+                if (a === 'toggle') on = this.enabled;
+                else if (a === 'pen') on = this.enabled && this.tool === 'pen' && this.color === btn.dataset.color;
+                else if (a === 'hl' || a === 'eraser') on = this.enabled && this.tool === a;
+                btn.classList.toggle('is-active', on);
+                if (a === 'toggle') {
+                    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    const label = btn.querySelector('.sketch-toggle-label');
+                    if (label) label.textContent = on ? '필기 켜짐' : '필기 꺼짐';
+                }
+            });
+            const stack = this.undoStack[this.qnum];
+            const undoBtn = this.toolbar.querySelector('[data-sketch="undo"]');
+            if (undoBtn) undoBtn.disabled = !(stack && stack.length);
+            const clearBtn = this.toolbar.querySelector('[data-sketch="clear"]');
+            if (clearBtn) clearBtn.disabled = !hasInk(this.drafts[this.qnum]);
+        },
+
+        // 제출용: 필기가 있는 문항만 { question_num: data } 로 돌려줍니다.
+        collectAll() {
+            const loaded = this.loaded || Promise.resolve();
+            return loaded.then(() => {
+                const out = {};
+                Object.keys(this.drafts).forEach(k => {
+                    if (hasInk(this.drafts[k])) out[k] = this.drafts[k];
+                });
+                return out;
+            });
+        }
+    };
+
+    // ---------------------------------------------------------------
+    // 결과 화면: 보기 전용
+    // ---------------------------------------------------------------
+    const Viewer = {
+        sketches: null,       // Promise<{ question_num: data }>
+
+        load(result) {
+            if (result && result.sketches && typeof result.sketches === 'object') {
+                this.sketches = Promise.resolve(result.sketches);
+                return this.sketches;
+            }
+            const historyId = result && (result.sketch_history_id || result.id);
+            if (!historyId) {
+                this.sketches = Promise.resolve({});
+                return this.sketches;
+            }
+            this.sketches = fetch(`/api/yearly-exam/sketches?history_id=${encodeURIComponent(historyId)}`)
+                .then(res => res.ok ? res.json() : {})
+                .then(data => (data && data.sketches) || {})
+                .catch(() => ({}));
+            return this.sketches;
+        },
+
+        // OMR 반응 보드의 칸 중 필기가 있는 문항에 표시를 붙입니다.
+        markCells(gridEl) {
+            if (!this.sketches || !gridEl) return;
+            this.sketches.then(map => {
+                gridEl.querySelectorAll('[data-qnum]').forEach(cell => {
+                    if (hasInk(map[cell.dataset.qnum])) {
+                        cell.classList.add('has-sketch');
+                        cell.title += ' · 풀이 필기 있음';
+                    }
+                });
+            });
+        },
+
+        /**
+         * 선택 문항 상세 카드 안에 "내 풀이 필기"를 붙입니다.
+         * 필기할 당시와 같은 폭(w)으로 지문·보기를 다시 배치하고 그 위에 획을 그린 뒤, 패널 폭에 맞게 축소합니다.
+         */
+        renderInto(hostEl, q, detail) {
+            if (!this.sketches || !hostEl || !q) return;
+            const qnum = Number(detail.question_num);
+            this.sketches.then(map => {
+                const data = map[qnum] || map[String(qnum)];
+                if (!hasInk(data)) return;
+                // 그 사이 다른 문항을 눌렀다면 붙이지 않습니다.
+                const card = hostEl.querySelector('.yearly-wrong-detail-card');
+                if (!card || Number(card.dataset.questionNum) !== qnum) return;
+                if (card.querySelector('.sketch-review')) return;
+
+                const wrap = document.createElement('div');
+                wrap.className = 'sketch-review';
+                wrap.innerHTML = `
+                    <div class="sketch-review-head">
+                        <span>✏️ 내 풀이 필기</span>
+                        <button type="button" class="sketch-review-zoom">크게 보기</button>
+                    </div>
+                    <div class="sketch-review-stage"><div class="sketch-review-inner"></div></div>
+                `;
+                const anchor = card.querySelector('details');
+                if (anchor) card.insertBefore(wrap, anchor);
+                else card.appendChild(wrap);
+
+                const inner = wrap.querySelector('.sketch-review-inner');
+                inner.style.width = data.w + 'px';
+
+                const badge = (typeof window.getNewTrendBadgeHtml === 'function') ? window.getNewTrendBadgeHtml(q) : '';
+                const uAns = Array.isArray(detail.user_answer) ? Number(detail.user_answer[0]) : Number(detail.user_answer);
+                const order = (Array.isArray(data.order) && data.order.length === q.options.length)
+                    ? data.order
+                    : q.options.map((_, i) => i);
+                const optionsHtml = order.map((origIdx, displayIdx) => `
+                    <div class="option-btn${uAns === origIdx + 1 ? ' selected' : ''}">
+                        <span class="option-num">${displayIdx + 1}</span>
+                        <span class="option-text">${q.options[origIdx]}</span>
+                    </div>`).join('');
+                inner.innerHTML = `
+                    <div class="question-body">${badge}${q.question}</div>
+                    <div class="options-container">${optionsHtml}</div>
+                `;
+                const canvas = document.createElement('canvas');
+                canvas.className = 'sketch-canvas';
+                inner.appendChild(canvas);
+
+                const stage = wrap.querySelector('.sketch-review-stage');
+                const zoomBtn = wrap.querySelector('.sketch-review-zoom');
+                let zoomed = false;
+
+                const layout = () => {
+                    const fullH = Math.max(data.h || 0, inner.offsetHeight);
+                    const avail = stage.clientWidth || data.w;
+                    const s = zoomed ? 1 : Math.min(1, avail / data.w);
+                    inner.style.transform = `scale(${s})`;
+                    stage.style.height = Math.ceil(fullH * s) + 'px';
+                    stage.classList.toggle('is-zoomed', zoomed && avail < data.w);
+                    const ctx = sizeCanvas(canvas, data.w, fullH);
+                    ctx.clearRect(0, 0, data.w, fullH);
+                    data.strokes.forEach(st => drawStroke(ctx, st, 1));
+                };
+                zoomBtn.addEventListener('click', () => {
+                    zoomed = !zoomed;
+                    zoomBtn.textContent = zoomed ? '맞춰 보기' : '크게 보기';
+                    layout();
+                });
+                layout();
+                if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(stage);
+            });
+        }
+    };
+
+    window.YearlySketch = {
+        initPad: () => Pad.init(),
+        resetSession: () => Pad.resetSession(),
+        showQuestion: (q, order) => Pad.showQuestion(q, order),
+        collectAll: () => Pad.collectAll(),
+        clearDrafts: () => { Pad.drafts = {}; return SketchStore.clear(); },
+        loadForResult: (result) => Viewer.load(result),
+        markCells: (gridEl) => Viewer.markCells(gridEl),
+        renderInto: (hostEl, q, detail) => Viewer.renderInto(hostEl, q, detail)
+    };
+})();

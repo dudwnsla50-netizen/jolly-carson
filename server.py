@@ -878,6 +878,8 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
             self.get_yearly_exam_history(query)
         elif path == "/api/yearly-exam/ai-diagnose":
             self.get_yearly_exam_ai_diagnose(query)
+        elif path == "/api/yearly-exam/sketches":
+            self.get_yearly_exam_sketches(query)
         elif path == "/api/law-guide":
             self.get_law_guide_content(query)
         # === 단어장(Vocabulary) API 라우팅 ===
@@ -2592,7 +2594,20 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
                         INSERT INTO yearly_exam_history (exam_year, practice_count, score, correct_count, total_questions, total_time, question_times, details, pm_correct, se_correct, db_correct, sa_correct, sc_correct)
                         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """
+                    if DB_TYPE == "POSTGRES":
+                        sql_insert = sql_insert.rstrip() + " RETURNING id"
                     execute_query(cursor, sql_insert, (exam_year, practice_count, score, correct_count, total_questions, total_time, question_times_json, details_json, pm_c, se_c, db_c, sa_c, sc_c))
+                    if DB_TYPE == "POSTGRES":
+                        history_id = dict(cursor.fetchone())["id"]
+                    else:
+                        history_id = cursor.lastrowid
+
+                    # 3. 풀이 중 지문 위에 남긴 펜 필기(문항별 획 좌표 JSON)를 이력 id에 묶어 저장합니다.
+                    #    상세 화면을 열 때만 필요하므로 무거운 이력 목록(details)과 분리된 테이블에 둡니다.
+                    for q_num, sketch_json in self._normalize_yearly_sketches(data.get("sketches")):
+                        execute_query(cursor,
+                            "INSERT INTO yearly_exam_sketches (history_id, question_num, strokes) VALUES (%s, %s, %s)",
+                            (history_id, q_num, sketch_json))
                     conn.commit()
 
             # [설계 의도] 연도별 모의고사의 오답/정답도 오답 복습 스케줄러(SRS) 큐에 동일하게 반영합니다.
@@ -2620,8 +2635,60 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
             self.send_json_response({
                 "success": True,
                 "message": "Yearly exam attempt saved successfully",
-                "practice_count": practice_count
+                "practice_count": practice_count,
+                "history_id": history_id
             })
+        except Exception as e:
+            traceback.print_exc()
+            self.send_error_response(500, f"Database error: {str(e)}")
+
+    # 펜 필기 저장 한도: 문항당 / 제출 1회당 (JSON 문자열 길이 기준)
+    SKETCH_MAX_PER_QUESTION = 400 * 1024
+    SKETCH_MAX_PER_SUBMIT = 4 * 1024 * 1024
+
+    def _normalize_yearly_sketches(self, sketches):
+        """[설계 의도] 클라이언트가 보낸 { 문항번호: {w, h, order, strokes} } 를 검증해 (문항번호, JSON 문자열) 목록으로 바꿉니다.
+        형식이 어긋나거나 한도를 넘는 문항은 건너뛰어, 필기 때문에 채점 결과 저장 자체가 실패하지 않게 합니다."""
+        if not isinstance(sketches, dict):
+            return []
+        out = []
+        total = 0
+        for key, value in sketches.items():
+            try:
+                q_num = int(key)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(value, dict) or not isinstance(value.get("strokes"), list) or not value["strokes"]:
+                continue
+            sketch_json = json.dumps(value, separators=(",", ":"))
+            if len(sketch_json) > self.SKETCH_MAX_PER_QUESTION or total + len(sketch_json) > self.SKETCH_MAX_PER_SUBMIT:
+                print(f"[sketch] 문항 {q_num} 필기가 저장 한도를 넘어 건너뜁니다 ({len(sketch_json)} bytes).")
+                continue
+            total += len(sketch_json)
+            out.append((q_num, sketch_json))
+        return out
+
+    def get_yearly_exam_sketches(self, query):
+        """[설계 의도] 모의고사 이력 1건에 남긴 문항별 펜 필기를 { 문항번호: 필기 } 로 반환합니다(결과 화면 보기 전용)."""
+        history_id_str = query.get("history_id", [None])[0]
+        if not history_id_str or not history_id_str.isdigit():
+            self.send_error_response(400, "Missing or invalid parameter (history_id)")
+            return
+        try:
+            with get_db_connection() as conn:
+                with get_db_cursor(conn) as cursor:
+                    execute_query(cursor,
+                        "SELECT question_num, strokes FROM yearly_exam_sketches WHERE history_id = %s",
+                        (int(history_id_str),))
+                    rows = cursor.fetchall()
+            sketches = {}
+            for row in rows:
+                item = dict(row)
+                try:
+                    sketches[str(item["question_num"])] = json.loads(item["strokes"])
+                except Exception:
+                    continue
+            self.send_json_response({"sketches": sketches})
         except Exception as e:
             traceback.print_exc()
             self.send_error_response(500, f"Database error: {str(e)}")
@@ -3804,6 +3871,29 @@ def init_yearly_exam_history_table():
         print(f"[{DB_TYPE}] 경고 - 년도별 모의고사 이력 테이블 초기화 중 예외가 발생했으나 시작을 속행합니다: {e}")
 
 
+def init_yearly_exam_sketch_table():
+    """[설계 의도] 연도별 모의고사 풀이 중 지문 위에 남긴 펜 필기(문항별 획 좌표 JSON) 테이블을 생성/검증합니다.
+    이력 목록 API(details 포함)는 결과 화면마다 통째로 내려받으므로, 필기는 별도 테이블로 분리해 필요할 때만 조회합니다."""
+    try:
+        with get_db_connection() as conn:
+            with get_db_cursor(conn) as cursor:
+                id_col = "id SERIAL PRIMARY KEY" if DB_TYPE == "POSTGRES" else "id INTEGER PRIMARY KEY AUTOINCREMENT"
+                cursor.execute(f"""
+                CREATE TABLE IF NOT EXISTS yearly_exam_sketches (
+                    {id_col},
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    history_id INTEGER NOT NULL,
+                    question_num INTEGER NOT NULL,
+                    strokes TEXT NOT NULL
+                );
+                """)
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_yearly_exam_sketches_history ON yearly_exam_sketches (history_id)")
+                conn.commit()
+        print(f"[{DB_TYPE}] 모의고사 펜 필기(yearly_exam_sketches) 테이블 검증/초기화 완료.")
+    except Exception as e:
+        print(f"[{DB_TYPE}] 경고 - 모의고사 펜 필기 테이블 초기화 중 예외가 발생했으나 시작을 속행합니다: {e}")
+
+
 def init_srs_review_state_table():
     """
     [설계 의도]
@@ -4237,6 +4327,7 @@ def main():
     try:
         init_quiz_history_table()
         init_yearly_exam_history_table()
+        init_yearly_exam_sketch_table()
         init_srs_review_state_table()
         init_exam_scope_topics_table()
         sync_exam_scope_reference_data()

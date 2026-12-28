@@ -204,6 +204,9 @@ function initSelectionPage() {
 }
 
 function initPracticePage() {
+    // 0. 지문 위 펜 필기 준비 (yearly_sketch.js)
+    if (window.YearlySketch) YearlySketch.initPad();
+
     // 1. 세션 선택 값 확보
     const year = localStorage.getItem('session_exam_year');
     const isNewTrend = localStorage.getItem('session_is_new_trend') === 'true';
@@ -328,7 +331,10 @@ function initResultPage() {
                         total_questions: item.total_questions,
                         total_time: item.total_time,
                         question_times: qSeconds,
-                        details: details
+                        details: details,
+                        // 펜 필기: 제출 직후 저장공간 부족으로 이 경로로 온 경우 필기를 그대로 들고 있거나 서버 이력 id를 가집니다.
+                        sketches: item.sketches,
+                        sketch_history_id: item.sketch_history_id
                     };
 
                     renderResultReport(payload, item.practice_count || 1, true);
@@ -804,6 +810,9 @@ function startYearlyExam(year, isNewTrendOnly = false, trendSubject = 'ALL') {
             totalSeconds = 0;
             qSeconds = Array.from({ length: questions.length }, () => 0);
 
+            // 새 시험이므로 이전 시험에서 남은 펜 필기 임시본을 비웁니다.
+            if (window.YearlySketch) YearlySketch.resetSession();
+
             initOMRCard();
             renderQuestion();
             startTimers();
@@ -988,6 +997,14 @@ function getSubjectInfo(qNum) {
     return { code: 'ETC', name: '기타' };
 }
 
+// 신규 기출 뱃지 HTML (window.NEW_TREND_MAPPING 캐시 또는 q.is_new_trend 검출)
+// 결과 화면의 필기 다시 보기(yearly_sketch.js)도 풀이 화면과 같은 배치를 만들기 위해 이 함수를 씁니다.
+function getNewTrendBadgeHtml(q) {
+    const isNewTrend = (q.is_new_trend === 1) || (window.NEW_TREND_MAPPING && window.NEW_TREND_MAPPING[`${q.year}_${q.question_num}`] === 1);
+    return isNewTrend ? `<span class="new-trend-badge" style="background: linear-gradient(135deg, #ec4899 0%, #db2777 100%); color: #ffffff; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.72rem; font-weight: 800; margin-right: 0.5rem; display: inline-block; vertical-align: middle; box-shadow: 0 2px 4px rgba(236, 72, 153, 0.3);">✨ 신규 기출</span>` : '';
+}
+window.getNewTrendBadgeHtml = getNewTrendBadgeHtml;
+
 // 문제 렌더링
 function renderQuestion() {
     const q = questions[currentIdx];
@@ -1008,11 +1025,7 @@ function renderQuestion() {
         ConceptForecast.render(forecastChip, document.getElementById('current-q-forecast-detail'), q.year, q.question_num);
     }
 
-    // 신규 기출 뱃지 처리 (window.NEW_TREND_MAPPING 캐시 또는 q.is_new_trend 검출)
-    const isNewTrend = (q.is_new_trend === 1) || (window.NEW_TREND_MAPPING && window.NEW_TREND_MAPPING[`${q.year}_${q.question_num}`] === 1);
-    const newTrendBadge = isNewTrend ? `<span class="new-trend-badge" style="background: linear-gradient(135deg, #ec4899 0%, #db2777 100%); color: #ffffff; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.72rem; font-weight: 800; margin-right: 0.5rem; display: inline-block; vertical-align: middle; box-shadow: 0 2px 4px rgba(236, 72, 153, 0.3);">✨ 신규 기출</span>` : '';
-
-    document.getElementById('question-text-content').innerHTML = newTrendBadge + q.question;
+    document.getElementById('question-text-content').innerHTML = getNewTrendBadgeHtml(q) + q.question;
 
     // 새 문항 로드 시 이미지 접기 상태로 리셋
     isImageExpanded = false;
@@ -1063,6 +1076,9 @@ function renderQuestion() {
                 `;
         optionsContainer.appendChild(btn);
     });
+
+    // 이 문항의 펜 필기를 지문·보기 위에 다시 그립니다(보기 표시 순서도 함께 기록해 결과 화면에서 같은 배치로 보여줌).
+    if (window.YearlySketch) YearlySketch.showQuestion(q, indices);
 
     document.querySelectorAll('.omr-node').forEach(node => node.classList.remove('current'));
     const currentNode = document.getElementById(`omr-${q.question_num}`);
@@ -1151,7 +1167,9 @@ function quitExam() {
     if (confirm("정말 시험을 종료하시겠습니까? 기록 중인 데이터와 타이머는 백업에서 완전히 소멸하며, 저장되지 않습니다.")) {
         stopTimers();
         localStorage.removeItem(BACKUP_KEY);
-        window.location.href = 'yearly_exam.html';
+        const leave = () => { window.location.href = 'yearly_exam.html'; };
+        if (window.YearlySketch) YearlySketch.clearDrafts().then(leave, leave);
+        else leave();
     }
 }
 
@@ -1229,30 +1247,54 @@ function submitExam(isInterim = false) {
     // 모바일 브라우저의 좁은 localStorage 한도를 넘기면 QuotaExceededError가 날 수 있습니다.
     // 이때는 문항 없이 훨씬 가벼운 채점 결과만 저장해 두고, yearly_result.html이 이미 지원하는
     // "이력 재조회(from_history)" 경로로 문항을 서버에서 다시 받아오도록 대체합니다.
-    function navigateToResult(practiceCount) {
+    // resultPayload: 결과 화면에 넘길 채점 결과. 서버 저장에 성공했다면 펜 필기는 빼고
+    // (결과 화면이 sketch_history_id로 서버에서 다시 받음) 넘겨 localStorage 용량을 아낍니다.
+    function navigateToResult(practiceCount, resultPayload) {
+        const finish = (url) => {
+            const go = () => { window.location.href = url; };
+            if (window.YearlySketch) YearlySketch.clearDrafts().then(go, go);
+            else go();
+        };
         try {
             localStorage.setItem('session_result_data', JSON.stringify({
-                payload: payload,
+                payload: resultPayload,
                 questions: questions,
                 practice_count: practiceCount
             }));
-            window.location.href = 'yearly_result.html';
+            finish('yearly_result.html');
         } catch (e) {
             console.warn("결과 데이터 로컬 저장 실패(저장공간 부족), 이력 재조회 방식으로 대체합니다:", e);
             try {
-                localStorage.setItem('selected_history_item', JSON.stringify({ ...payload, practice_count: practiceCount }));
-                window.location.href = 'yearly_result.html?from_history=true';
+                localStorage.setItem('selected_history_item', JSON.stringify({ ...resultPayload, practice_count: practiceCount }));
+                finish('yearly_result.html?from_history=true');
             } catch (e2) {
-                alert("결과 화면 데이터를 저장할 공간이 부족합니다. 메인 화면으로 돌아갑니다.");
-                window.location.href = 'yearly_exam.html';
+                try {
+                    // 펜 필기까지 담기엔 공간이 부족하면 필기 없이 결과만 넘깁니다.
+                    const { sketches, ...lite } = resultPayload;
+                    localStorage.setItem('selected_history_item', JSON.stringify({ ...lite, practice_count: practiceCount }));
+                    finish('yearly_result.html?from_history=true');
+                } catch (e3) {
+                    alert("결과 화면 데이터를 저장할 공간이 부족합니다. 메인 화면으로 돌아갑니다.");
+                    finish('yearly_exam.html');
+                }
             }
         }
     }
 
-    fetch('/api/yearly-exam/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+    // 풀이 중 지문 위에 남긴 펜 필기(필기가 있는 문항만)를 함께 제출합니다.
+    const sketchesPromise = window.YearlySketch
+        ? YearlySketch.collectAll().catch(() => ({}))
+        : Promise.resolve({});
+
+    sketchesPromise.then(sketches => {
+        if (sketches && Object.keys(sketches).length > 0) {
+            payload.sketches = sketches;
+        }
+        return fetch('/api/yearly-exam/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
     })
         .then(res => {
             if (!res.ok) throw new Error("Submit failed");
@@ -1260,7 +1302,9 @@ function submitExam(isInterim = false) {
         })
         .then(data => {
             localStorage.removeItem(BACKUP_KEY);
-            navigateToResult(data.practice_count || 1);
+            const { sketches, ...resultPayload } = payload;
+            if (data.history_id) resultPayload.sketch_history_id = data.history_id;
+            navigateToResult(data.practice_count || 1, resultPayload);
         })
         .catch(err => {
             console.error("제출 실패. 로컬스토리지 임시 대기열에 저장합니다:", err);
@@ -1271,7 +1315,7 @@ function submitExam(isInterim = false) {
             alert("네트워크 통신 불안정으로 인해 서버 DB 반영에 실패했습니다.\n채점 결과는 브라우저 로컬 저장소에 안전하게 백업되었으며, 연결 복구 후 메인 화면 상단 배너를 통해 언제든지 수동으로 DB에 전송(반영)할 수 있습니다.");
 
             localStorage.removeItem(BACKUP_KEY);
-            navigateToResult(1);
+            navigateToResult(1, payload);
         });
 }
 
@@ -1285,7 +1329,19 @@ function backupPendingSubmit(payload) {
         } catch (e) { }
     }
     pendingList.push(payload);
-    localStorage.setItem(PENDING_KEY, JSON.stringify(pendingList));
+    try {
+        localStorage.setItem(PENDING_KEY, JSON.stringify(pendingList));
+    } catch (e) {
+        // 펜 필기까지 담아 저장공간을 넘기면, 채점 결과가 사라지지 않도록 필기만 빼고 다시 저장합니다.
+        if (payload.sketches) {
+            console.warn("대기열 저장공간 부족으로 펜 필기를 제외하고 채점 결과만 백업합니다:", e);
+            const { sketches, ...lite } = payload;
+            pendingList[pendingList.length - 1] = lite;
+            localStorage.setItem(PENDING_KEY, JSON.stringify(pendingList));
+        } else {
+            throw e;
+        }
+    }
 }
 
 // [아무때나 DB 반영 기능] 로컬 보류 리스트를 순차적으로 백엔드 서버에 싱크
@@ -1519,6 +1575,8 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
     }
 
     // 6. OMR 반응 보드 - 맞음/틀림을 색으로만 구분하고, 선택한 칸은 테두리로 강조합니다.
+    // 풀이 중 남긴 펜 필기를 먼저 불러오기 시작합니다(필기가 있는 칸 표시 + 선택 문항 상세에 겹쳐 보기).
+    if (window.YearlySketch) YearlySketch.loadForResult(result);
     const gridContainer = document.getElementById('omr-board-grid');
     const selectOmrCell = (cell, d, fromUser) => {
         document.querySelectorAll('.yearly-omr-cell.is-selected').forEach(el => el.classList.remove('is-selected'));
@@ -1554,6 +1612,7 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
             gridContainer.appendChild(cell);
             cells.push({ cell, d });
         });
+        if (window.YearlySketch) YearlySketch.markCells(gridContainer);
     }
 
     // 7. 우측 오답 모아보기 선제 로드 및 뱃지 숫자 지정
@@ -1776,6 +1835,8 @@ function renderQuestionDetailHtml(item, detail, q) {
         </div>
     `;
     if (window.lucide) lucide.createIcons();
+    // 풀이 중 이 문항 지문 위에 남긴 펜 필기가 있으면 해설 위에 겹쳐 보여줍니다.
+    if (window.YearlySketch) YearlySketch.renderInto(box, q, detail);
 }
 
 /**

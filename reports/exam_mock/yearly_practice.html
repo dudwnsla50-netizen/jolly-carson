@@ -73,14 +73,33 @@
                         </div>
                     </div>
 
-                    <!-- 문제 지문 -->
-                    <div class="question-body" id="question-text-content">
-                        문제 지문을 불러오고 있습니다...
+                    <!-- 펜 필기 도구 막대 (터치 화면이거나 펜 입력이 감지될 때만 표시, yearly_sketch.js) -->
+                    <div class="sketch-toolbar" id="sketch-toolbar" role="toolbar" aria-label="펜 필기 도구" hidden>
+                        <button type="button" class="sketch-btn sketch-toggle" data-sketch="toggle" aria-pressed="true" title="펜 필기 켜기/끄기">
+                            ✏️ <span class="sketch-toggle-label">필기 켜짐</span>
+                        </button>
+                        <span class="sketch-sep"></span>
+                        <button type="button" class="sketch-btn" data-sketch="pen" data-color="ink" title="기본 펜" aria-label="기본 펜"><span class="sketch-dot dot-ink"></span></button>
+                        <button type="button" class="sketch-btn" data-sketch="pen" data-color="red" title="빨간 펜" aria-label="빨간 펜"><span class="sketch-dot dot-red"></span></button>
+                        <button type="button" class="sketch-btn" data-sketch="pen" data-color="blue" title="파란 펜" aria-label="파란 펜"><span class="sketch-dot dot-blue"></span></button>
+                        <button type="button" class="sketch-btn" data-sketch="hl" title="형광펜" aria-label="형광펜"><span class="sketch-hl-mark"></span></button>
+                        <button type="button" class="sketch-btn" data-sketch="eraser" title="지우개 (S펜 옆 버튼을 누른 채 그어도 지워집니다)" aria-label="지우개"><i data-lucide="eraser" style="width: 16px; height: 16px;"></i></button>
+                        <span class="sketch-sep"></span>
+                        <button type="button" class="sketch-btn" data-sketch="undo" title="되돌리기" aria-label="되돌리기"><i data-lucide="undo-2" style="width: 16px; height: 16px;"></i></button>
+                        <button type="button" class="sketch-btn" data-sketch="clear" title="이 문항 필기 모두 지우기" aria-label="이 문항 필기 모두 지우기"><i data-lucide="trash-2" style="width: 16px; height: 16px;"></i></button>
                     </div>
 
-                    <!-- 4지선다 보기 -->
-                    <div class="options-container" id="options-button-container">
-                        <!-- 동적으로 주입 -->
+                    <!-- 펜 필기 영역: 지문과 보기 위에 필기 캔버스가 겹쳐집니다. 손가락 터치는 그대로 스크롤·보기 선택에 쓰입니다. -->
+                    <div class="sketch-area" id="sketch-area">
+                        <!-- 문제 지문 -->
+                        <div class="question-body" id="question-text-content">
+                            문제 지문을 불러오고 있습니다...
+                        </div>
+
+                        <!-- 4지선다 보기 -->
+                        <div class="options-container" id="options-button-container">
+                            <!-- 동적으로 주입 -->
+                        </div>
                     </div>
 
                     <!-- 기출 원본 이미지 토글 버튼 -->
@@ -140,6 +159,7 @@
 
     <!-- 비즈니스 로직 스크립트 -->
     <script src="../js/concept_forecast.js"></script>
+    <script src="yearly_sketch.js"></script>
     <script src="yearly_exam.js"></script>
 </body>
 

@@ -1805,3 +1805,71 @@ body[data-theme="light"] .recurrence-compare-wrap { border-bottom-color: #d8dee4
     .yearly-omr-cell { height: 36px; }
     .subject-stat-table { font-size: 0.72rem; }
 }
+/* ==========================================
+   지문 위 펜 필기 (yearly_sketch.js)
+   ========================================== */
+.sketch-area { position: relative; }
+.sketch-area .sketch-canvas,
+.sketch-review-inner .sketch-canvas {
+    position: absolute; top: 0; left: 0; pointer-events: none; z-index: 2;
+}
+/* 필기가 켜져 있으면 펜으로 긋는 동안 글자가 선택되거나 길게 누르기 메뉴가 뜨지 않게 합니다 */
+.sketch-area.is-sketching { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+.sketch-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem;
+    margin: -0.6rem 0 0.9rem; padding: 0.3rem;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid var(--card-border); border-radius: 10px;
+}
+.sketch-toolbar[hidden] { display: none; }
+.sketch-btn {
+    min-width: 40px; height: 40px; padding: 0 0.5rem; border-radius: 8px;
+    background: none; border: 1px solid transparent; color: var(--text-secondary);
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
+    font-size: 0.8rem; font-weight: 700; font-family: inherit; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.sketch-btn.is-active { background: rgba(139, 92, 246, 0.16); border-color: var(--accent-violet); color: var(--text-primary); }
+.sketch-btn:disabled { opacity: 0.35; cursor: default; }
+.sketch-toggle { padding: 0 0.7rem; }
+.sketch-toolbar.is-off .sketch-btn:not(.sketch-toggle) { opacity: 0.45; }
+.sketch-sep { width: 1px; height: 22px; background: var(--card-border); margin: 0 0.15rem; }
+.sketch-dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 1px solid rgba(148, 163, 184, 0.5); }
+.sketch-dot.dot-ink { background: #f8fafc; }
+.sketch-dot.dot-red { background: #f87171; }
+.sketch-dot.dot-blue { background: #60a5fa; }
+.sketch-hl-mark { width: 18px; height: 10px; border-radius: 3px; background: rgba(253, 224, 71, 0.75); display: inline-block; }
+body[data-theme="light"] .sketch-dot.dot-ink { background: #111827; }
+body[data-theme="light"] .sketch-dot.dot-red { background: #d1242f; }
+body[data-theme="light"] .sketch-dot.dot-blue { background: #0969da; }
+body[data-theme="light"] .sketch-toolbar { background: #f6f8fa; }
+
+/* 결과 화면: 내 풀이 필기 (보기 전용) */
+.sketch-review {
+    margin-bottom: 0.8rem; border: 1px solid rgba(139, 92, 246, 0.18); border-radius: 8px;
+    background: rgba(139, 92, 246, 0.03); padding: 0.5rem 0.6rem;
+}
+.sketch-review-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 0.8rem; font-weight: 700; color: #c084fc; margin-bottom: 0.4rem;
+}
+.sketch-review-zoom {
+    background: none; border: none; color: #a78bfa; font-size: 0.72rem; font-weight: 700;
+    font-family: inherit; cursor: pointer; min-height: 32px; padding: 0 0.3rem;
+}
+.sketch-review-stage { position: relative; overflow: hidden; }
+.sketch-review-stage.is-zoomed { overflow-x: auto; overflow-y: hidden; }
+.sketch-review-inner { position: relative; transform-origin: 0 0; pointer-events: none; }
+.sketch-review-inner .option-btn { cursor: default; }
+body[data-theme="light"] .sketch-review-head { color: #8250df; }
+body[data-theme="light"] .sketch-review-zoom { color: #0e639c; }
+
+/* 결과 화면 OMR 반응 보드: 필기가 있는 문항 표시 */
+.yearly-omr-cell { position: relative; }
+.yearly-omr-cell.has-sketch::after {
+    content: ''; position: absolute; top: 3px; right: 3px;
+    width: 5px; height: 5px; border-radius: 50%; background: #a78bfa;
+}
+.yearly-omr-cell.is-wrong.has-sketch::after { background: #ffffff; }
+body[data-theme="light"] .yearly-omr-cell.has-sketch::after { background: #8250df; }
+body[data-theme="light"] .yearly-omr-cell.is-wrong.has-sketch::after { background: #ffffff; }
