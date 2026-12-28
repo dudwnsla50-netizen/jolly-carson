@@ -1528,8 +1528,14 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
         renderRecurrenceAnswerComparison(result, d);
         // 폰·태블릿 세로 화면에서는 상세 패널이 아래에 있으므로, 직접 누른 경우에만 상세 패널로 스크롤합니다.
         if (fromUser && window.matchMedia('(max-width: 990px)').matches) {
+            // OMR 보드가 상단에 고정되어 있으므로, 상세 패널 시작이 보드 아래에 오도록 보드 높이만큼 덜 스크롤합니다.
             const panel = document.querySelector('.yearly-right-panel');
-            if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const omrCard = document.querySelector('.result-omr-card');
+            if (panel) {
+                const offset = (omrCard ? omrCard.offsetHeight : 0) + 16;
+                const y = panel.getBoundingClientRect().top + window.pageYOffset - offset;
+                window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+            }
         }
     };
     const cells = [];
