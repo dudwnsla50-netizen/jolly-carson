@@ -204,8 +204,8 @@ function initSelectionPage() {
 }
 
 function initPracticePage() {
-    // 0. 지문 위 펜 필기 준비 (yearly_sketch.js)
-    if (window.YearlySketch) YearlySketch.initPad();
+    // 0. 지문 위 펜 필기 준비 (../js/pen_sketch.js)
+    if (window.PenSketch) PenSketch.initPad();
 
     // 1. 세션 선택 값 확보
     const year = localStorage.getItem('session_exam_year');
@@ -811,7 +811,7 @@ function startYearlyExam(year, isNewTrendOnly = false, trendSubject = 'ALL') {
             qSeconds = Array.from({ length: questions.length }, () => 0);
 
             // 새 시험이므로 이전 시험에서 남은 펜 필기 임시본을 비웁니다.
-            if (window.YearlySketch) YearlySketch.resetSession();
+            if (window.PenSketch) PenSketch.resetSession();
 
             initOMRCard();
             renderQuestion();
@@ -998,7 +998,7 @@ function getSubjectInfo(qNum) {
 }
 
 // 신규 기출 뱃지 HTML (window.NEW_TREND_MAPPING 캐시 또는 q.is_new_trend 검출)
-// 결과 화면의 필기 다시 보기(yearly_sketch.js)도 풀이 화면과 같은 배치를 만들기 위해 이 함수를 씁니다.
+// 결과 화면의 필기 다시 보기(../js/pen_sketch.js)도 풀이 화면과 같은 배치를 만들기 위해 이 함수를 씁니다.
 function getNewTrendBadgeHtml(q) {
     const isNewTrend = (q.is_new_trend === 1) || (window.NEW_TREND_MAPPING && window.NEW_TREND_MAPPING[`${q.year}_${q.question_num}`] === 1);
     return isNewTrend ? `<span class="new-trend-badge" style="background: linear-gradient(135deg, #ec4899 0%, #db2777 100%); color: #ffffff; padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.72rem; font-weight: 800; margin-right: 0.5rem; display: inline-block; vertical-align: middle; box-shadow: 0 2px 4px rgba(236, 72, 153, 0.3);">✨ 신규 기출</span>` : '';
@@ -1078,7 +1078,7 @@ function renderQuestion() {
     });
 
     // 이 문항의 펜 필기를 지문·보기 위에 다시 그립니다(보기 표시 순서도 함께 기록해 결과 화면에서 같은 배치로 보여줌).
-    if (window.YearlySketch) YearlySketch.showQuestion(q, indices);
+    if (window.PenSketch) PenSketch.showQuestion(q, indices);
 
     document.querySelectorAll('.omr-node').forEach(node => node.classList.remove('current'));
     const currentNode = document.getElementById(`omr-${q.question_num}`);
@@ -1168,7 +1168,7 @@ function quitExam() {
         stopTimers();
         localStorage.removeItem(BACKUP_KEY);
         const leave = () => { window.location.href = 'yearly_exam.html'; };
-        if (window.YearlySketch) YearlySketch.clearDrafts().then(leave, leave);
+        if (window.PenSketch) PenSketch.clearDrafts().then(leave, leave);
         else leave();
     }
 }
@@ -1252,7 +1252,7 @@ function submitExam(isInterim = false) {
     function navigateToResult(practiceCount, resultPayload) {
         const finish = (url) => {
             const go = () => { window.location.href = url; };
-            if (window.YearlySketch) YearlySketch.clearDrafts().then(go, go);
+            if (window.PenSketch) PenSketch.clearDrafts().then(go, go);
             else go();
         };
         try {
@@ -1282,8 +1282,8 @@ function submitExam(isInterim = false) {
     }
 
     // 풀이 중 지문 위에 남긴 펜 필기(필기가 있는 문항만)를 함께 제출합니다.
-    const sketchesPromise = window.YearlySketch
-        ? YearlySketch.collectAll().catch(() => ({}))
+    const sketchesPromise = window.PenSketch
+        ? PenSketch.collectAll().catch(() => ({}))
         : Promise.resolve({});
 
     sketchesPromise.then(sketches => {
@@ -1576,7 +1576,7 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
 
     // 6. OMR 반응 보드 - 맞음/틀림을 색으로만 구분하고, 선택한 칸은 테두리로 강조합니다.
     // 풀이 중 남긴 펜 필기를 먼저 불러오기 시작합니다(필기가 있는 칸 표시 + 선택 문항 상세에 겹쳐 보기).
-    if (window.YearlySketch) YearlySketch.loadForResult(result);
+    if (window.PenSketch) PenSketch.loadForResult(result);
     const gridContainer = document.getElementById('omr-board-grid');
     const selectOmrCell = (cell, d, fromUser) => {
         document.querySelectorAll('.yearly-omr-cell.is-selected').forEach(el => el.classList.remove('is-selected'));
@@ -1612,7 +1612,7 @@ function renderResultReport(result, practiceCount, isFromHistory = false) {
             gridContainer.appendChild(cell);
             cells.push({ cell, d });
         });
-        if (window.YearlySketch) YearlySketch.markCells(gridContainer);
+        if (window.PenSketch) PenSketch.markCells(gridContainer);
     }
 
     // 7. 우측 오답 모아보기 선제 로드 및 뱃지 숫자 지정
@@ -1836,7 +1836,7 @@ function renderQuestionDetailHtml(item, detail, q) {
     `;
     if (window.lucide) lucide.createIcons();
     // 풀이 중 이 문항 지문 위에 남긴 펜 필기가 있으면 해설 위에 겹쳐 보여줍니다.
-    if (window.YearlySketch) YearlySketch.renderInto(box, q, detail);
+    if (window.PenSketch) PenSketch.renderInto(box, q, detail);
 }
 
 /**

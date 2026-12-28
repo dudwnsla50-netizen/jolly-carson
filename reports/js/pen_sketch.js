@@ -1,7 +1,8 @@
 /**
- * [설계 의도] 연도별 모의고사 "지문 위 손글씨 필기" 모듈.
+ * [설계 의도] "지문 위 손글씨 필기" 공통 모듈 (window.PenSketch).
+ * 연도별 모의고사 풀이 화면과 오답 복습 화면이 같은 코드를 씁니다. 스타일은 ../css/pen_sketch.css.
  *
- * - 풀이 화면(yearly_practice.html): 태블릿 펜(S펜 등, pointerType === 'pen')으로만 지문·보기 위에 필기합니다.
+ * - 풀이 화면(yearly_practice.html, wrong_answers/index.html): 태블릿 펜(S펜 등, pointerType === 'pen')으로만 지문·보기 위에 필기합니다.
  *   손가락은 기존처럼 스크롤/보기 선택에 쓰이고, 손바닥 터치는 무시됩니다(손바닥은 pointerType === 'touch').
  *   펜을 짧게 톡 치는 동작은 필기가 아니라 클릭으로 취급해, 펜으로도 보기를 고를 수 있습니다.
  * - 필기는 선(획) 좌표 JSON으로 저장합니다. 이미지보다 훨씬 작고 화면 크기가 달라도 선명하게 다시 그릴 수 있습니다.
@@ -15,7 +16,7 @@
 (function () {
     'use strict';
 
-    const DB_NAME = 'jc_yearly_sketch';
+    const DEFAULT_DB_NAME = 'jc_yearly_sketch';
     const STORE = 'drafts';
     const PEN_BASE_WIDTH = 2.4;
     const HL_WIDTH = 16;
@@ -40,12 +41,13 @@
     // IndexedDB 임시 저장소 (풀이 중 문항별 필기). 실패하면(사생활 보호 모드 등) 메모리에만 둡니다.
     // ---------------------------------------------------------------
     const SketchStore = {
+        dbName: DEFAULT_DB_NAME,
         _dbPromise: null,
         open() {
             if (this._dbPromise) return this._dbPromise;
             this._dbPromise = new Promise((resolve) => {
                 try {
-                    const req = indexedDB.open(DB_NAME, 1);
+                    const req = indexedDB.open(this.dbName, 1);
                     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
                     req.onsuccess = () => resolve(req.result);
                     req.onerror = () => resolve(null);
@@ -166,8 +168,11 @@
         suppressClickUntil: 0,
         saveTimer: null,
 
-        init() {
-            this.area = document.getElementById('sketch-area');
+        // options.areaId: 필기 영역 요소 id, options.dbName: 화면별 임시 저장소 이름(모의고사/오답복습이 서로 섞이지 않게)
+        init(options) {
+            const opts = options || {};
+            if (opts.dbName) SketchStore.dbName = opts.dbName;
+            this.area = document.getElementById(opts.areaId || 'sketch-area');
             this.toolbar = document.getElementById('sketch-toolbar');
             if (!this.area) return;
 
@@ -191,6 +196,7 @@
 
             this.bindToolbar();
             this.bindPointer();
+            if (opts.avoidTopEl) this.bindAvoidTop(opts.avoidTopEl);
 
             // 지문 길이·화면 폭이 바뀌면 캔버스 크기를 다시 맞춥니다.
             if (window.ResizeObserver) {
@@ -213,6 +219,28 @@
             if (this.toolbar && this.toolbar.hidden) this.toolbar.hidden = false;
         },
 
+        // 페이지 맨 위에 메뉴 막대(헤더)가 있는 화면에서는, 헤더가 보이는 동안 동그라미 버튼을 헤더 아래로 내려
+        // 헤더의 버튼을 가리지 않게 합니다. 스크롤해 헤더가 사라지면 원래 자리(오른쪽 위)로 올라갑니다.
+        bindAvoidTop(selector) {
+            const el = document.querySelector(selector);
+            if (!el || !this.toolbar) return;
+            let ticking = false;
+            const update = () => {
+                ticking = false;
+                const bottom = el.getBoundingClientRect().bottom;
+                this.toolbar.style.top = Math.max(12, Math.round(bottom + 8)) + 'px';
+            };
+            const schedule = () => {
+                if (!ticking) {
+                    ticking = true;
+                    requestAnimationFrame(update);
+                }
+            };
+            window.addEventListener('scroll', schedule, { passive: true });
+            window.addEventListener('resize', schedule);
+            update();
+        },
+
         // 새 시험을 시작할 때 이전 시험의 필기를 모두 지웁니다.
         resetSession() {
             this.wasReset = true;
@@ -222,9 +250,10 @@
             this.redraw();
         },
 
-        showQuestion(q, order) {
+        // key: 문항을 구분하는 값(기본은 모의고사 문항 번호, 오답복습은 문항 id처럼 따로 넘깁니다)
+        showQuestion(q, order, key) {
             if (!q) return;
-            this.qnum = Number(q.question_num);
+            this.qnum = (key !== undefined && key !== null) ? String(key) : Number(q.question_num);
             this.order = Array.isArray(order) ? order.slice() : null;
             this.active = null;
             // 지문/보기 DOM이 바뀐 직후라 다음 프레임에 크기를 재서 다시 그립니다.
@@ -637,10 +666,10 @@
         }
     };
 
-    window.YearlySketch = {
-        initPad: () => Pad.init(),
+    window.PenSketch = {
+        initPad: (options) => Pad.init(options),
         resetSession: () => Pad.resetSession(),
-        showQuestion: (q, order) => Pad.showQuestion(q, order),
+        showQuestion: (q, order, key) => Pad.showQuestion(q, order, key),
         collectAll: () => Pad.collectAll(),
         clearDrafts: () => { Pad.drafts = {}; return SketchStore.clear(); },
         loadForResult: (result) => Viewer.load(result),

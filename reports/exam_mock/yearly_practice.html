@@ -13,6 +13,7 @@
     <!-- 아이콘 라이브러리: 버전 고정(예기치 않은 업데이트 방지) + defer(화면 그리기 막지 않음). 로드 직후 이미 그려진 아이콘을 한 번 렌더링 -->
     <script defer src="https://cdn.jsdelivr.net/npm/lucide@1.95.0/dist/umd/lucide.min.js" onload="lucide.createIcons()"></script>
     <link rel="stylesheet" href="yearly_exam.css">
+    <link rel="stylesheet" href="../css/pen_sketch.css">
     <link rel="stylesheet" href="../css/concept_forecast.css">
     <script src="../js/data/new_trend_mapping.js"></script>
 </head>
@@ -141,7 +142,7 @@
         </div>
     </div>
 
-    <!-- 펜 필기 메뉴: 오른쪽 위 동그라미 버튼을 누르면 펼쳐집니다(터치 화면이거나 펜 입력이 감지될 때만 표시, yearly_sketch.js).
+    <!-- 펜 필기 메뉴: 오른쪽 위 동그라미 버튼을 누르면 펼쳐집니다(터치 화면이거나 펜 입력이 감지될 때만 표시, ../js/pen_sketch.js).
          문제 패널은 backdrop-filter 때문에 position: fixed 기준이 바뀌므로 패널 밖(body 바로 아래)에 둡니다. -->
     <div class="sketch-fab-wrap" id="sketch-toolbar" hidden>
         <button type="button" class="sketch-fab" data-sketch="menu" aria-expanded="false" aria-controls="sketch-menu" title="펜 필기 메뉴" aria-label="펜 필기 메뉴">
@@ -165,7 +166,7 @@
 
     <!-- 비즈니스 로직 스크립트 -->
     <script src="../js/concept_forecast.js"></script>
-    <script src="yearly_sketch.js"></script>
+    <script src="../js/pen_sketch.js"></script>
     <script src="yearly_exam.js"></script>
 </body>
 

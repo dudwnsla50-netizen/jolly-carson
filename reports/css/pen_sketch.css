@@ -1,0 +1,64 @@
+/* ==========================================
+   지문 위 펜 필기 공통 스타일 (reports/js/pen_sketch.js)
+   - 연도별 모의고사 풀이 화면, 오답 복습 화면에서 함께 사용합니다.
+   - 각 화면의 테마 변수 이름이 달라(--card-border / --border-color) 둘 다 받아들이도록 대체값을 둡니다.
+   ========================================== */
+.sketch-area { position: relative; }
+.sketch-area .sketch-canvas {
+    position: absolute; top: 0; left: 0; pointer-events: none; z-index: 2;
+}
+/* 필기가 켜져 있으면 펜으로 긋는 동안 글자가 선택되거나 길게 누르기 메뉴가 뜨지 않게 합니다 */
+.sketch-area.is-sketching { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* 오른쪽 위 동그라미 버튼 + 펼침 메뉴 (스크롤해도 화면 오른쪽 위에 고정) */
+.sketch-fab-wrap {
+    position: fixed; top: 0.75rem; right: 0.75rem; z-index: 150;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 0.45rem;
+}
+.sketch-fab-wrap[hidden] { display: none; }
+.sketch-fab {
+    width: 48px; height: 48px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(17, 24, 39, 0.92); color: var(--text-secondary);
+    border: 2px solid var(--card-border, var(--border-color, rgba(255, 255, 255, 0.08))); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.sketch-fab-wrap.is-on .sketch-fab {
+    color: #ffffff; background: var(--accent-violet);
+    border-color: var(--sketch-current, #ffffff);
+}
+.sketch-menu {
+    display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem;
+    padding: 0.35rem; border-radius: 14px;
+    background: rgba(17, 24, 39, 0.96); border: 1px solid var(--card-border, var(--border-color, rgba(255, 255, 255, 0.08)));
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    max-height: calc(100vh - 5rem); overflow-y: auto;
+}
+.sketch-menu[hidden] { display: none; }
+.sketch-menu .sketch-sep { width: auto; height: 1px; margin: 0.1rem 0.2rem; }
+body[data-theme="light"] .sketch-fab { background: #ffffff; border-color: #d0d7de; color: #57606a; box-shadow: 0 4px 14px rgba(31, 35, 40, 0.18); }
+body[data-theme="light"] .sketch-fab-wrap.is-on .sketch-fab { background: #0e639c; color: #ffffff; border-color: var(--sketch-current, #ffffff); }
+body[data-theme="light"] .sketch-menu { background: #ffffff; border-color: #d0d7de; box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18); }
+.sketch-btn {
+    min-width: 40px; height: 40px; padding: 0 0.5rem; border-radius: 8px;
+    background: none; border: 1px solid transparent; color: var(--text-secondary);
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
+    font-size: 0.8rem; font-weight: 700; font-family: inherit; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.sketch-btn.is-active { background: rgba(139, 92, 246, 0.16); border-color: var(--accent-violet); color: var(--text-primary); }
+.sketch-btn:disabled { opacity: 0.35; cursor: default; }
+.sketch-toggle { padding: 0 0.5rem; font-size: 0.72rem; white-space: nowrap; }
+.sketch-fab-wrap.is-off .sketch-menu .sketch-btn:not(.sketch-toggle) { opacity: 0.55; }
+.sketch-sep { width: 1px; height: 22px; background: var(--card-border, var(--border-color, rgba(255, 255, 255, 0.08))); margin: 0 0.15rem; }
+.sketch-dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 1px solid rgba(148, 163, 184, 0.5); }
+.sketch-dot.dot-ink { background: #f8fafc; }
+.sketch-dot.dot-red { background: #f87171; }
+.sketch-dot.dot-blue { background: #60a5fa; }
+.sketch-hl-mark { width: 18px; height: 10px; border-radius: 3px; background: rgba(253, 224, 71, 0.75); display: inline-block; }
+body[data-theme="light"] .sketch-dot.dot-ink { background: #111827; }
+body[data-theme="light"] .sketch-dot.dot-red { background: #d1242f; }
+body[data-theme="light"] .sketch-dot.dot-blue { background: #0969da; }
+
+/* 화면 상황상 펜 필기를 쓰지 않을 때(예: 오답 복습의 목록 화면) 동그라미 버튼을 숨깁니다 */
+.pen-sketch-off .sketch-fab-wrap { display: none !important; }
