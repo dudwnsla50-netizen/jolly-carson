@@ -47,7 +47,16 @@ const SUBJECT_DESCS = {
 document.addEventListener('DOMContentLoaded', () => {
     // 지문 위 펜 필기 (../js/pen_sketch.js) - 연도별 모의고사와 같은 기능. 임시 저장소는 모의고사와 섞이지 않게 따로 씁니다.
     // 동그라미 버튼이 상단 메뉴(홈으로 등)를 가리지 않도록 헤더 아래로 비켜 둡니다.
-    if (window.PenSketch) PenSketch.initPad({ areaId: 'sketch-area', dbName: 'jc_review_sketch', avoidTopEl: '.header' });
+    // 필기는 서버에도 저장해 복습을 다시 시작하거나 PC·다른 기기에서 열어도 남습니다.
+    if (window.PenSketch) {
+        PenSketch.initPad({
+            areaId: 'sketch-area',
+            dbName: 'jc_review_sketch',
+            remote: '/api/result-sketches',
+            inlineClear: true,
+            avoidTopEl: '.header'
+        });
+    }
     initWrongAnswers();
 });
 
@@ -479,9 +488,6 @@ function startReview(subject) {
     ReviewState.userSelections = {};
     ReviewState.isSubmitted = {};
 
-    // 새 복습 세션이므로 이전 세션에서 남긴 펜 필기를 비웁니다.
-    if (window.PenSketch) PenSketch.resetSession();
-
     // 로딩 인디케이터 연출
     document.getElementById('runner-subject-title').textContent = SUBJECT_NAMES[subject];
     document.getElementById('runner-progress-text').textContent = '문항 로딩 중...';
@@ -673,8 +679,9 @@ function renderCard(idx) {
         optionsContainer.appendChild(button);
     });
 
-    // 이 문항의 펜 필기를 지문·보기 위에 다시 그립니다(문항 id 기준으로 카드를 오가도 유지).
-    if (window.PenSketch) PenSketch.showQuestion(quiz, indices, quiz.id);
+    // 이 문항의 펜 필기를 지문·보기 위에 다시 그립니다(문항 id 기준으로 카드를 오가도, 다음 복습 때도 유지).
+    // 서버 키는 학습상세분석의 "이력id_문항번호"와 겹치지 않게 rv_ 를 붙입니다.
+    if (window.PenSketch) PenSketch.showQuestion(quiz, indices, `rv_${quiz.id}`);
 
     // 답안 제출 버튼 상태 갱신: 제출 전엔 선택된 보기가 있어야만 활성화, 제출 후엔(혹은 중요도예외
     // 확인 후에는) 숨김 - 예외 확인 모드는 제출이라는 개념 자체가 없으므로 버튼이 필요 없습니다.

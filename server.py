@@ -3973,8 +3973,8 @@ def init_yearly_exam_sketch_table():
 
 
 def init_result_sketch_table():
-    """[설계 의도] 학습상세분석(결과 화면)에서 문항 위에 남긴 펜 필기 테이블을 생성/검증합니다.
-    문항마다 한 줄(sketch_key = "이력 id_문항 번호")이며, 저장할 때마다 통째로 덮어씁니다."""
+    """[설계 의도] 학습상세분석(결과 화면)·오답복습에서 문항 위에 남긴 펜 필기 테이블을 생성/검증합니다.
+    문항마다 한 줄이며(sketch_key = 학습상세분석 "이력 id_문항 번호", 오답복습 "rv_연도_문항 번호"), 저장할 때마다 통째로 덮어씁니다."""
     try:
         with get_db_connection() as conn:
             with get_db_cursor(conn) as cursor:

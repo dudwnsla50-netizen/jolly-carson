@@ -189,7 +189,9 @@
             this.canvas = document.createElement('canvas');
             this.canvas.className = 'sketch-canvas';
             this.canvas.setAttribute('aria-hidden', 'true');
-            if (this.area) this.area.appendChild(this.canvas);
+            if (this.area) {
+                this.area.appendChild(this.canvas);
+            }
 
             // 필기는 기본으로 꺼져 있고, 오른쪽 위 동그라미 버튼 메뉴에서 켭니다(화면을 열 때마다 꺼진 상태로 시작).
             this.enabled = false;
@@ -205,6 +207,7 @@
                 this.updateInlineClear();
             });
 
+            if (this.area) this.createInlineClear(this.area);
             this.bindToolbar();
             this.bindPointer();
             if (opts.avoidTopEl) this.bindAvoidTop(opts.avoidTopEl, opts.avoidTopMedia);
@@ -232,6 +235,22 @@
             this.updateInlineClear();
         },
 
+        // 필기 영역 바로 아래에 "문제 위 필기 지우기" 버튼을 붙입니다(options.inlineClear일 때).
+        createInlineClear(el) {
+            if (!this.inlineClear || !el) return;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sketch-inline-clear';
+            btn.hidden = true;
+            btn.textContent = '✕ 문제 위 필기 지우기';
+            btn.addEventListener('click', () => {
+                if (!window.confirm('이 문항의 문제 위 필기를 모두 지울까요?')) return;
+                this.clearCurrent();
+            });
+            el.insertAdjacentElement('afterend', btn);
+            this.inlineClearBtn = btn;
+        },
+
         // PC(펜 메뉴가 안 보이는 화면)에서 현재 문항에 필기가 있을 때만 "문제 위 필기 지우기" 버튼을 보여줍니다.
         updateInlineClear() {
             const btn = this.inlineClearBtn;
@@ -246,19 +265,7 @@
             this.area = el;
             this.active = null;
             el.appendChild(this.canvas);
-            if (this.inlineClear) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'sketch-inline-clear';
-                btn.hidden = true;
-                btn.textContent = '✕ 문제 위 필기 지우기';
-                btn.addEventListener('click', () => {
-                    if (!window.confirm('이 문항의 문제 위 필기를 모두 지울까요?')) return;
-                    this.clearCurrent();
-                });
-                el.insertAdjacentElement('afterend', btn);
-                this.inlineClearBtn = btn;
-            }
+            this.createInlineClear(el);
             if (this.resizeObserver) {
                 this.resizeObserver.disconnect();
                 this.resizeObserver.observe(el);
