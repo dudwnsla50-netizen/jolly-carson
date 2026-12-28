@@ -823,6 +823,8 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
             self.submit_quiz(data)
         elif path == "/api/yearly-exam/submit":
             self.submit_yearly_exam(data)
+        elif path == "/api/result-sketches/save":
+            self.save_result_sketch(data)
         # === 단어장(Vocabulary) POST API 라우팅 ===
         elif path == "/api/vocab/term":
             self.post_vocab_term(data)
@@ -880,6 +882,8 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
             self.get_yearly_exam_ai_diagnose(query)
         elif path == "/api/yearly-exam/sketches":
             self.get_yearly_exam_sketches(query)
+        elif path == "/api/result-sketches":
+            self.get_result_sketch(query)
         elif path == "/api/law-guide":
             self.get_law_guide_content(query)
         # === 단어장(Vocabulary) API 라우팅 ===
@@ -2693,6 +2697,58 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
             traceback.print_exc()
             self.send_error_response(500, f"Database error: {str(e)}")
 
+    RESULT_SKETCH_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
+
+    def get_result_sketch(self, query):
+        """[설계 의도] 학습상세분석(결과 화면)에서 문항 위에 남긴 펜 필기 1건을 반환합니다.
+        key는 "이력 id_문항 번호" 형식이며, 태블릿에서 쓴 필기를 PC 등 다른 기기에서도 보기 위해 서버에 둡니다."""
+        key = query.get("key", [None])[0]
+        if not key or not self.RESULT_SKETCH_KEY_RE.match(key):
+            self.send_error_response(400, "Missing or invalid parameter (key)")
+            return
+        try:
+            with get_db_connection() as conn:
+                with get_db_cursor(conn) as cursor:
+                    execute_query(cursor, "SELECT strokes FROM result_sketches WHERE sketch_key = %s", (key,))
+                    row = cursor.fetchone()
+            sketch = None
+            if row:
+                try:
+                    sketch = json.loads(dict(row)["strokes"])
+                except Exception:
+                    sketch = None
+            self.send_json_response({"sketch": sketch})
+        except Exception as e:
+            traceback.print_exc()
+            self.send_error_response(500, f"Database error: {str(e)}")
+
+    def save_result_sketch(self, data):
+        """[설계 의도] 결과 화면 펜 필기 1건을 저장(덮어쓰기)하거나, data가 비어 있으면 삭제합니다."""
+        key = data.get("key") if isinstance(data, dict) else None
+        if not isinstance(key, str) or not self.RESULT_SKETCH_KEY_RE.match(key):
+            self.send_error_response(400, "Missing or invalid parameter (key)")
+            return
+        value = data.get("data")
+        sketch_json = None
+        if isinstance(value, dict) and isinstance(value.get("strokes"), list) and value["strokes"]:
+            sketch_json = json.dumps(value, separators=(",", ":"))
+            if len(sketch_json) > self.SKETCH_MAX_PER_QUESTION:
+                self.send_error_response(413, "Sketch too large")
+                return
+        try:
+            with get_db_connection() as conn:
+                with get_db_cursor(conn) as cursor:
+                    execute_query(cursor, "DELETE FROM result_sketches WHERE sketch_key = %s", (key,))
+                    if sketch_json is not None:
+                        execute_query(cursor,
+                            "INSERT INTO result_sketches (sketch_key, strokes, updated_at) VALUES (%s, %s, CURRENT_TIMESTAMP)",
+                            (key, sketch_json))
+                    conn.commit()
+            self.send_json_response({"ok": True, "deleted": sketch_json is None})
+        except Exception as e:
+            traceback.print_exc()
+            self.send_error_response(500, f"Database error: {str(e)}")
+
     def get_yearly_exam_history(self, query):
         """[설계 의도] 전체 모의고사 연습 이력 목록을 반환합니다."""
         try:
@@ -3894,6 +3950,25 @@ def init_yearly_exam_sketch_table():
         print(f"[{DB_TYPE}] 경고 - 모의고사 펜 필기 테이블 초기화 중 예외가 발생했으나 시작을 속행합니다: {e}")
 
 
+def init_result_sketch_table():
+    """[설계 의도] 학습상세분석(결과 화면)에서 문항 위에 남긴 펜 필기 테이블을 생성/검증합니다.
+    문항마다 한 줄(sketch_key = "이력 id_문항 번호")이며, 저장할 때마다 통째로 덮어씁니다."""
+    try:
+        with get_db_connection() as conn:
+            with get_db_cursor(conn) as cursor:
+                cursor.execute("""
+                CREATE TABLE IF NOT EXISTS result_sketches (
+                    sketch_key VARCHAR(100) PRIMARY KEY,
+                    strokes TEXT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                """)
+                conn.commit()
+        print(f"[{DB_TYPE}] 결과 화면 펜 필기(result_sketches) 테이블 검증/초기화 완료.")
+    except Exception as e:
+        print(f"[{DB_TYPE}] 경고 - 결과 화면 펜 필기 테이블 초기화 중 예외가 발생했으나 시작을 속행합니다: {e}")
+
+
 def init_srs_review_state_table():
     """
     [설계 의도]
@@ -4328,6 +4403,7 @@ def main():
         init_quiz_history_table()
         init_yearly_exam_history_table()
         init_yearly_exam_sketch_table()
+        init_result_sketch_table()
         init_srs_review_state_table()
         init_exam_scope_topics_table()
         sync_exam_scope_reference_data()

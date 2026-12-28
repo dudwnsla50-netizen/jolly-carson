@@ -9,6 +9,7 @@
  *   풀이 중에는 IndexedDB에 즉시 저장해 새로고침·네트워크 끊김에도 남고, 답안 제출 시 서버로 함께 보냅니다.
  * - 결과 화면(yearly_result.html, PC 포함)에서는 보기 전용으로, 필기할 당시의 지문·보기 배치를 같은 폭으로
  *   다시 그린 뒤 그 위에 필기를 겹쳐 보여줍니다.
+ *   결과 화면에서 새로 쓴 필기는 서버(/api/result-sketches)에도 저장해, 태블릿에서 쓴 필기를 PC에서도 볼 수 있습니다.
  *
  * 저장 형식(문항 1개): { v:1, w:기준폭, h:기준높이, order:[보기 표시 순서], strokes:[{ t:'pen'|'hl', c:'ink'|'red'|'blue'|'hl', p:[x,y,압력(0~100), ...] }] }
  * 색은 hex가 아닌 키로 저장해, 다크/라이트 테마가 바뀌어도 기본 잉크가 배경에 묻히지 않게 합니다.
@@ -176,6 +177,8 @@
         init(options) {
             const opts = options || {};
             if (opts.dbName) SketchStore.dbName = opts.dbName;
+            // options.remote: 서버 저장 API 경로(있으면 필기를 서버와 동기화해 다른 기기·PC에서도 보임)
+            this.remote = opts.remote || null;
             this.area = opts.areaId ? document.getElementById(opts.areaId) : (opts.hostId ? null : document.getElementById('sketch-area'));
             this.host = opts.hostId ? document.getElementById(opts.hostId) : this.area;
             this.toolbar = document.getElementById('sketch-toolbar');
@@ -284,6 +287,7 @@
             // 지문/보기 DOM이 바뀐 직후라 다음 프레임에 크기를 재서 다시 그립니다.
             requestAnimationFrame(() => this.redraw());
             this.updateToolbarState();
+            if (this.remote && key !== undefined && key !== null) this.fetchRemote(this.qnum);
         },
 
         currentData(create) {
@@ -321,6 +325,11 @@
 
         persist() {
             const qnum = this.qnum;
+            const cur = this.drafts[qnum];
+            if (cur) {
+                cur.ts = Date.now();
+                if (this.remote) cur.dirty = true;
+            }
             clearTimeout(this.saveTimer);
             this.saveTimer = setTimeout(() => {
                 const d = this.drafts[qnum];
@@ -329,8 +338,69 @@
                     delete this.drafts[qnum];
                     SketchStore.del(qnum);
                 }
+                if (this.remote) this.pushRemote(qnum);
             }, 250);
             this.updateToolbarState();
+        },
+
+        // ---- 서버 동기화 (options.remote 를 준 화면만: 학습상세분석) ----
+        // 태블릿에서 쓴 필기를 PC에서도 볼 수 있게 서버에 문항별로 저장합니다.
+        // 로컬(IndexedDB)에는 dirty 표시로 "아직 서버에 못 올린 필기"를 남겨, 네트워크가 끊겼다가 다시 열 때 올립니다.
+        pushRemote(key) {
+            const d = this.drafts[key];
+            const body = { key: String(key), data: null };
+            if (hasInk(d)) {
+                body.data = Object.assign({}, d);
+                delete body.data.dirty;
+            }
+            return fetch(`${this.remote}/save`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            }).then(res => {
+                if (!res.ok) return;
+                const now = this.drafts[key];
+                // 올리는 사이에 더 그렸다면(ts가 바뀜) 다음 저장 때 다시 올립니다.
+                if (now && now.dirty && now.ts === (body.data && body.data.ts)) {
+                    now.dirty = false;
+                    SketchStore.put(key, now);
+                }
+            }).catch(() => {});
+        },
+
+        fetchRemote(key) {
+            const k = String(key);
+            const req = fetch(`${this.remote}?key=${encodeURIComponent(k)}`)
+                .then(res => res.ok ? res.json() : Promise.reject(new Error('http ' + res.status)))
+                .then(json => (json && json.sketch) || null);
+            Promise.all([req, this.loaded || Promise.resolve()]).then(([server]) => {
+                const local = this.drafts[k];
+                // 이 문항을 그리는 중이면 건드리지 않습니다(끝나면 persist가 올림).
+                if (this.active && this.qnum === k) return;
+                // dirty: 아직 서버에 못 올린 필기 / ts 없음: 서버 동기화 도입 전 이 기기에만 저장된 필기 → 둘 다 올립니다.
+                if (local && (local.dirty || local.ts === undefined)) {
+                    if (local.ts === undefined) local.ts = 0;
+                    if (!server || (local.ts || 0) >= (server.ts || 0)) {
+                        this.pushRemote(k);
+                        return;
+                    }
+                }
+                if (hasInk(server)) {
+                    if (local && JSON.stringify(local.strokes) === JSON.stringify(server.strokes)) return;
+                    this.drafts[k] = server;
+                    SketchStore.put(k, server);
+                } else if (local) {
+                    // 다른 기기에서 지운 필기입니다.
+                    delete this.drafts[k];
+                    SketchStore.del(k);
+                } else {
+                    return;
+                }
+                if (this.qnum === k) {
+                    this.redraw();
+                    this.updateToolbarState();
+                }
+            }).catch(() => {});
         },
 
         bindPointer() {
@@ -634,13 +704,17 @@
                 if (card.querySelector('.sketch-review')) return;
 
                 const wrap = document.createElement('div');
-                wrap.className = 'sketch-review';
+                // 기본은 접어 두고, 제목을 누르면 펼칩니다.
+                wrap.className = 'sketch-review is-collapsed';
                 wrap.innerHTML = `
                     <div class="sketch-review-head">
-                        <span>✏️ 내 풀이 필기</span>
-                        <button type="button" class="sketch-review-zoom">크게 보기</button>
+                        <button type="button" class="sketch-review-toggle" aria-expanded="false">
+                            <span class="sketch-review-caret" aria-hidden="true">▸</span>
+                            <span>✏️ 내 풀이 필기</span>
+                        </button>
+                        <button type="button" class="sketch-review-zoom" hidden>크게 보기</button>
                     </div>
-                    <div class="sketch-review-stage"><div class="sketch-review-inner"></div></div>
+                    <div class="sketch-review-stage" hidden><div class="sketch-review-inner"></div></div>
                 `;
                 const anchor = card.querySelector('details');
                 if (anchor) card.insertBefore(wrap, anchor);
@@ -671,7 +745,10 @@
                 const zoomBtn = wrap.querySelector('.sketch-review-zoom');
                 let zoomed = false;
 
+                const toggleBtn = wrap.querySelector('.sketch-review-toggle');
+                let open = false;
                 const layout = () => {
+                    if (!open) return;
                     const fullH = Math.max(data.h || 0, inner.offsetHeight);
                     const avail = stage.clientWidth || data.w;
                     const s = zoomed ? 1 : Math.min(1, avail / data.w);
@@ -687,7 +764,15 @@
                     zoomBtn.textContent = zoomed ? '맞춰 보기' : '크게 보기';
                     layout();
                 });
-                layout();
+                toggleBtn.addEventListener('click', () => {
+                    open = !open;
+                    wrap.classList.toggle('is-collapsed', !open);
+                    toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    stage.hidden = !open;
+                    zoomBtn.hidden = !open;
+                    // 펼친 뒤에야 패널 폭을 잴 수 있으므로 그때 배치합니다.
+                    layout();
+                });
                 if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(stage);
             });
         }
