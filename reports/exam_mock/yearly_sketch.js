@@ -17,7 +17,6 @@
 
     const DB_NAME = 'jc_yearly_sketch';
     const STORE = 'drafts';
-    const ENABLED_KEY = 'jc_sketch_enabled';
     const PEN_BASE_WIDTH = 2.4;
     const HL_WIDTH = 16;
     const ERASE_RADIUS = 12;
@@ -177,7 +176,9 @@
             this.canvas.setAttribute('aria-hidden', 'true');
             this.area.appendChild(this.canvas);
 
-            this.enabled = localStorage.getItem(ENABLED_KEY) !== 'off';
+            // 필기는 기본으로 꺼져 있고, 오른쪽 위 동그라미 버튼 메뉴에서 켭니다(화면을 열 때마다 꺼진 상태로 시작).
+            this.enabled = false;
+            this.menu = document.getElementById('sketch-menu');
             this.loaded = SketchStore.getAll().then(all => {
                 // 새 시험으로 초기화됐다면 이전 시험의 필기는 불러오지 않습니다.
                 if (this.wasReset) return;
@@ -443,7 +444,6 @@
             if (color) this.color = color;
             if (!this.enabled) {
                 this.enabled = true;
-                localStorage.setItem(ENABLED_KEY, 'on');
                 this.applyEnabledState();
             }
             this.updateToolbarState();
@@ -451,8 +451,14 @@
 
         toggleEnabled() {
             this.enabled = !this.enabled;
-            localStorage.setItem(ENABLED_KEY, this.enabled ? 'on' : 'off');
             this.applyEnabledState();
+        },
+
+        setMenuOpen(open) {
+            if (!this.menu) return;
+            this.menu.hidden = !open;
+            const fab = this.toolbar && this.toolbar.querySelector('[data-sketch="menu"]');
+            if (fab) fab.setAttribute('aria-expanded', open ? 'true' : 'false');
         },
 
         applyEnabledState() {
@@ -466,18 +472,27 @@
                 const btn = e.target.closest('[data-sketch]');
                 if (!btn) return;
                 const action = btn.dataset.sketch;
-                if (action === 'toggle') this.toggleEnabled();
+                if (action === 'menu') this.setMenuOpen(this.menu && this.menu.hidden);
+                else if (action === 'toggle') this.toggleEnabled();
                 else if (action === 'pen') this.setTool('pen', btn.dataset.color);
                 else if (action === 'hl') this.setTool('hl');
                 else if (action === 'eraser') this.setTool('eraser');
                 else if (action === 'undo') this.undo();
                 else if (action === 'clear') this.clearCurrent();
             });
+            // 메뉴 밖을 손가락·마우스로 누르면 메뉴를 접습니다(펜으로 필기하는 중에는 펼쳐 둡니다).
+            document.addEventListener('pointerdown', (e) => {
+                if (!this.menu || this.menu.hidden || e.pointerType === 'pen') return;
+                if (!this.toolbar.contains(e.target)) this.setMenuOpen(false);
+            }, { passive: true });
         },
 
         updateToolbarState() {
             if (!this.toolbar) return;
             this.toolbar.classList.toggle('is-off', !this.enabled);
+            // 동그라미 버튼은 필기가 켜져 있을 때 강조되고, 현재 펜 색을 테두리로 보여줍니다.
+            this.toolbar.classList.toggle('is-on', this.enabled);
+            this.toolbar.style.setProperty('--sketch-current', this.tool === 'hl' ? resolveColor('hl') : (this.tool === 'eraser' ? '#94a3b8' : resolveColor(this.color)));
             this.toolbar.querySelectorAll('[data-sketch]').forEach(btn => {
                 const a = btn.dataset.sketch;
                 let on = false;

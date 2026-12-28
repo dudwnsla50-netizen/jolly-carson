@@ -1354,21 +1354,69 @@
                 white-space: nowrap !important;
             }
 
+            /* 하단 고정 OMR 패널: 문제를 더 넓게 보도록 높이를 줄이고,
+               제출 버튼을 머리줄 오른쪽에 붙여 한 줄을 아낍니다. */
             .omr-panel {
                 position: fixed;
                 bottom: 0;
                 left: 0;
                 right: 0;
                 top: auto;
-                max-height: 250px;
+                max-height: 150px;
                 z-index: 100;
-                border-radius: 16px 16px 0 0;
+                border-radius: 14px 14px 0 0;
                 border-width: 1px 0 0 0;
                 box-shadow: 0 -10px 30px rgba(0,0,0,0.3);
+                padding: 0.45rem 0.75rem 0.5rem;
+                display: grid;
+                grid-template-columns: 1fr auto;
+                grid-template-rows: auto minmax(0, 1fr);
+                grid-template-areas:
+                    "head submit"
+                    "grid grid";
+                column-gap: 0.6rem;
             }
 
-            .container {
-                padding-bottom: 270px; /* OMR 패널에 가려지지 않게 여백 추가 */
+            .omr-header {
+                grid-area: head;
+                font-size: 0.85rem;
+                margin-bottom: 0.35rem;
+                padding-bottom: 0.35rem;
+                gap: 0.5rem;
+            }
+
+            .omr-panel .submit-btn {
+                grid-area: submit;
+                width: auto;
+                align-self: start;
+                padding: 0.35rem 0.75rem;
+                font-size: 0.8rem;
+                border-radius: 8px;
+                white-space: nowrap;
+            }
+
+            .omr-panel .submit-btn svg {
+                width: 14px !important;
+                height: 14px !important;
+            }
+
+            .omr-grid-container {
+                grid-area: grid;
+                margin-bottom: 0;
+                min-height: 0;
+            }
+
+            .omr-grid {
+                gap: 0.25rem;
+            }
+
+            .omr-node {
+                padding: 0.18rem 0.35rem;
+            }
+
+            /* OMR 패널에 가려지지 않게 풀이 화면에만 아래 여백을 둡니다 */
+            .practice-container {
+                padding-bottom: 165px;
             }
 
             .subject-analysis-grid {
@@ -1816,12 +1864,35 @@ body[data-theme="light"] .recurrence-compare-wrap { border-bottom-color: #d8dee4
 /* 필기가 켜져 있으면 펜으로 긋는 동안 글자가 선택되거나 길게 누르기 메뉴가 뜨지 않게 합니다 */
 .sketch-area.is-sketching { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
-.sketch-toolbar {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem;
-    margin: -0.6rem 0 0.9rem; padding: 0.3rem;
-    background: rgba(255, 255, 255, 0.03); border: 1px solid var(--card-border); border-radius: 10px;
+/* 오른쪽 위 동그라미 버튼 + 펼침 메뉴 (스크롤해도 화면 오른쪽 위에 고정) */
+.sketch-fab-wrap {
+    position: fixed; top: 0.75rem; right: 0.75rem; z-index: 150;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 0.45rem;
 }
-.sketch-toolbar[hidden] { display: none; }
+.sketch-fab-wrap[hidden] { display: none; }
+.sketch-fab {
+    width: 48px; height: 48px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(17, 24, 39, 0.92); color: var(--text-secondary);
+    border: 2px solid var(--card-border); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.sketch-fab-wrap.is-on .sketch-fab {
+    color: #ffffff; background: var(--accent-violet);
+    border-color: var(--sketch-current, #ffffff);
+}
+.sketch-menu {
+    display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem;
+    padding: 0.35rem; border-radius: 14px;
+    background: rgba(17, 24, 39, 0.96); border: 1px solid var(--card-border);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    max-height: calc(100vh - 5rem); overflow-y: auto;
+}
+.sketch-menu[hidden] { display: none; }
+.sketch-menu .sketch-sep { width: auto; height: 1px; margin: 0.1rem 0.2rem; }
+body[data-theme="light"] .sketch-fab { background: #ffffff; border-color: #d0d7de; color: #57606a; box-shadow: 0 4px 14px rgba(31, 35, 40, 0.18); }
+body[data-theme="light"] .sketch-fab-wrap.is-on .sketch-fab { background: #0e639c; color: #ffffff; border-color: var(--sketch-current, #ffffff); }
+body[data-theme="light"] .sketch-menu { background: #ffffff; border-color: #d0d7de; box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18); }
 .sketch-btn {
     min-width: 40px; height: 40px; padding: 0 0.5rem; border-radius: 8px;
     background: none; border: 1px solid transparent; color: var(--text-secondary);
@@ -1831,8 +1902,8 @@ body[data-theme="light"] .recurrence-compare-wrap { border-bottom-color: #d8dee4
 }
 .sketch-btn.is-active { background: rgba(139, 92, 246, 0.16); border-color: var(--accent-violet); color: var(--text-primary); }
 .sketch-btn:disabled { opacity: 0.35; cursor: default; }
-.sketch-toggle { padding: 0 0.7rem; }
-.sketch-toolbar.is-off .sketch-btn:not(.sketch-toggle) { opacity: 0.45; }
+.sketch-toggle { padding: 0 0.5rem; font-size: 0.72rem; white-space: nowrap; }
+.sketch-fab-wrap.is-off .sketch-menu .sketch-btn:not(.sketch-toggle) { opacity: 0.55; }
 .sketch-sep { width: 1px; height: 22px; background: var(--card-border); margin: 0 0.15rem; }
 .sketch-dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 1px solid rgba(148, 163, 184, 0.5); }
 .sketch-dot.dot-ink { background: #f8fafc; }
@@ -1842,7 +1913,6 @@ body[data-theme="light"] .recurrence-compare-wrap { border-bottom-color: #d8dee4
 body[data-theme="light"] .sketch-dot.dot-ink { background: #111827; }
 body[data-theme="light"] .sketch-dot.dot-red { background: #d1242f; }
 body[data-theme="light"] .sketch-dot.dot-blue { background: #0969da; }
-body[data-theme="light"] .sketch-toolbar { background: #f6f8fa; }
 
 /* 결과 화면: 내 풀이 필기 (보기 전용) */
 .sketch-review {
