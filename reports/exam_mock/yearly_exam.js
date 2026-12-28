@@ -287,6 +287,18 @@ function loadResultCompareData() {
 }
 
 function initResultPage() {
+    // 선택 문항 상세의 지문·보기 위 펜 필기. 상세 내용은 문항을 고를 때마다 새로 그려지므로
+    // 고정된 상세 상자에서 펜 입력을 받고, 그려질 때마다 필기 영역을 다시 연결합니다(renderQuestionDetailHtml).
+    // 폰·태블릿 세로 화면에서는 상단에 고정된 OMR 반응 보드 아래로 동그라미 버튼을 비켜 둡니다.
+    if (window.PenSketch) {
+        PenSketch.initPad({
+            hostId: 'yearly-wrong-detail-box',
+            dbName: 'jc_result_sketch',
+            avoidTopEl: '.result-omr-card',
+            avoidTopMedia: '(max-width: 990px)'
+        });
+    }
+
     const urlParams = new URLSearchParams(window.location.search);
     const fromHistory = urlParams.get('from_history') === 'true';
 
@@ -1812,9 +1824,12 @@ function renderQuestionDetailHtml(item, detail, q) {
                     <button onclick="startEditYearlyQuestion('${q.id}')" style="background: rgba(139, 92, 246, 0.15); border: 1px solid rgba(139, 92, 246, 0.35); color: #c084fc; padding: 0.2rem 0.55rem; border-radius: 4px; font-size: 0.68rem; font-weight: 700; cursor: pointer; font-family: inherit;">✏️ 수정</button>
                 </div>
             </div>
-            <div style="font-size:0.88rem; line-height:1.45; color:var(--text-primary); white-space:pre-wrap; margin-bottom:0.8rem;">${q.question}</div>
-            
-            <div style="margin-bottom:0.8rem;">${optionsHtml}</div>
+            <!-- 펜 필기 영역: 지문·보기 위에 복습하며 필기할 수 있습니다(../js/pen_sketch.js). -->
+            <div class="sketch-area" id="result-sketch-area">
+                <div style="font-size:0.88rem; line-height:1.45; color:var(--text-primary); white-space:pre-wrap; margin-bottom:0.8rem;">${q.question}</div>
+
+                <div style="margin-bottom:0.8rem;">${optionsHtml}</div>
+            </div>
             
             <details style="background:rgba(16,185,129,0.02); border:1px solid rgba(16,185,129,0.08); border-radius:8px; padding:0.6rem 0.8rem; font-size:0.8rem; line-height:1.45; margin-bottom:0.6rem;" ontoggle="if (this.open) revealCachedAiExplanation('${q.id}', 'ai-explain-box-${q.id}')">
                 <summary style="color:#c084fc; font-weight:700; display:flex; align-items:center; gap:0.25rem; cursor:pointer; user-select:none; outline:none;">
@@ -1835,8 +1850,15 @@ function renderQuestionDetailHtml(item, detail, q) {
         </div>
     `;
     if (window.lucide) lucide.createIcons();
-    // 풀이 중 이 문항 지문 위에 남긴 펜 필기가 있으면 해설 위에 겹쳐 보여줍니다.
-    if (window.PenSketch) PenSketch.renderInto(box, q, detail);
+    if (window.PenSketch) {
+        // 복습하며 지문·보기 위에 새로 필기할 수 있게 필기 영역을 연결합니다.
+        // 같은 응시 이력의 같은 문항이면 다시 열어도 필기가 남도록 "이력 id + 문항 번호"로 구분합니다.
+        const historyKey = item.sketch_history_id || item.id || `y${item.exam_year}`;
+        PenSketch.attachArea(document.getElementById('result-sketch-area'));
+        PenSketch.showQuestion(q, null, `${historyKey}_${detail.question_num}`);
+        // 풀이 중 이 문항 지문 위에 남긴 펜 필기가 있으면 해설 위에 겹쳐 보여줍니다.
+        PenSketch.renderInto(box, q, detail);
+    }
 }
 
 /**

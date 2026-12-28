@@ -168,18 +168,23 @@
         suppressClickUntil: 0,
         saveTimer: null,
 
-        // options.areaId: 필기 영역 요소 id, options.dbName: 화면별 임시 저장소 이름(모의고사/오답복습이 서로 섞이지 않게)
+        // options.areaId: 필기 영역 요소 id
+        // options.hostId: 필기 영역이 화면 갱신 때마다 새로 만들어지는 경우(학습상세분석의 선택 문항 상세), 펜 입력을 받을
+        //                 고정된 바깥 요소 id. 이때 실제 필기 영역은 attachArea()로 그때그때 연결합니다.
+        // options.dbName: 화면별 임시 저장소 이름(모의고사/오답복습/학습상세분석이 서로 섞이지 않게)
+        // options.avoidTopEl / avoidTopMedia: 동그라미 버튼이 가리면 안 되는 상단 요소(헤더, 고정된 OMR 보드 등)와 적용할 화면 조건
         init(options) {
             const opts = options || {};
             if (opts.dbName) SketchStore.dbName = opts.dbName;
-            this.area = document.getElementById(opts.areaId || 'sketch-area');
+            this.area = opts.areaId ? document.getElementById(opts.areaId) : (opts.hostId ? null : document.getElementById('sketch-area'));
+            this.host = opts.hostId ? document.getElementById(opts.hostId) : this.area;
             this.toolbar = document.getElementById('sketch-toolbar');
-            if (!this.area) return;
+            if (!this.host) return;
 
             this.canvas = document.createElement('canvas');
             this.canvas.className = 'sketch-canvas';
             this.canvas.setAttribute('aria-hidden', 'true');
-            this.area.appendChild(this.canvas);
+            if (this.area) this.area.appendChild(this.canvas);
 
             // 필기는 기본으로 꺼져 있고, 오른쪽 위 동그라미 버튼 메뉴에서 켭니다(화면을 열 때마다 꺼진 상태로 시작).
             this.enabled = false;
@@ -196,11 +201,12 @@
 
             this.bindToolbar();
             this.bindPointer();
-            if (opts.avoidTopEl) this.bindAvoidTop(opts.avoidTopEl);
+            if (opts.avoidTopEl) this.bindAvoidTop(opts.avoidTopEl, opts.avoidTopMedia);
 
             // 지문 길이·화면 폭이 바뀌면 캔버스 크기를 다시 맞춥니다.
             if (window.ResizeObserver) {
-                new ResizeObserver(() => this.redraw()).observe(this.area);
+                this.resizeObserver = new ResizeObserver(() => this.redraw());
+                if (this.area) this.resizeObserver.observe(this.area);
             } else {
                 window.addEventListener('resize', () => this.redraw());
             }
@@ -219,16 +225,35 @@
             if (this.toolbar && this.toolbar.hidden) this.toolbar.hidden = false;
         },
 
-        // 페이지 맨 위에 메뉴 막대(헤더)가 있는 화면에서는, 헤더가 보이는 동안 동그라미 버튼을 헤더 아래로 내려
-        // 헤더의 버튼을 가리지 않게 합니다. 스크롤해 헤더가 사라지면 원래 자리(오른쪽 위)로 올라갑니다.
-        bindAvoidTop(selector) {
+        // 새로 그려진 필기 영역(지문+보기를 감싼 요소)에 캔버스를 옮겨 붙입니다(hostId 방식에서 사용).
+        attachArea(el) {
+            if (!el || !this.canvas) return;
+            this.area = el;
+            this.active = null;
+            el.appendChild(this.canvas);
+            if (this.resizeObserver) {
+                this.resizeObserver.disconnect();
+                this.resizeObserver.observe(el);
+            }
+            this.applyEnabledState();
+            requestAnimationFrame(() => this.redraw());
+        },
+
+        // 화면 맨 위에 걸쳐 있는 요소(헤더, 상단에 고정된 OMR 보드 등)가 있으면, 그 요소가 화면 위쪽에 보이는 동안
+        // 동그라미 버튼을 그 아래로 내려 가리지 않게 합니다. 요소가 위로 사라지거나 아래쪽에 있으면 원래 자리(오른쪽 위)입니다.
+        bindAvoidTop(selector, media) {
             const el = document.querySelector(selector);
             if (!el || !this.toolbar) return;
+            const mq = media && window.matchMedia ? window.matchMedia(media) : null;
             let ticking = false;
             const update = () => {
                 ticking = false;
-                const bottom = el.getBoundingClientRect().bottom;
-                this.toolbar.style.top = Math.max(12, Math.round(bottom + 8)) + 'px';
+                let top = 12;
+                if (!mq || mq.matches) {
+                    const r = el.getBoundingClientRect();
+                    if (r.top < 60 && r.bottom > 0) top = Math.max(12, Math.round(r.bottom + 8));
+                }
+                this.toolbar.style.top = top + 'px';
             };
             const schedule = () => {
                 if (!ticking) {
@@ -277,7 +302,7 @@
         },
 
         redraw() {
-            if (!this.area || !this.canvas) return;
+            if (!this.area || !this.canvas || !this.area.isConnected) return;
             const rect = this.area.getBoundingClientRect();
             this.ctx = sizeCanvas(this.canvas, rect.width, rect.height);
             this.ctx.clearRect(0, 0, rect.width, rect.height);
@@ -309,10 +334,12 @@
         },
 
         bindPointer() {
-            const area = this.area;
+            // 이벤트는 고정된 바깥 요소(host)에서 받고, 좌표 계산은 현재 필기 영역(this.area) 기준으로 합니다.
+            const area = this.host;
 
             area.addEventListener('pointerdown', (e) => {
                 if (e.pointerType !== 'pen' || !this.enabled || this.qnum === null) return;
+                if (!this.area || !this.area.isConnected || !this.area.contains(e.target)) return;
                 // S펜 옆 버튼(보조 버튼) 또는 펜 뒤쪽 지우개 끝이면 지우개로 동작합니다.
                 const erasing = this.tool === 'eraser' || (e.buttons & 2) || (e.buttons & 32);
                 // 여기서는 포인터 캡처를 하지 않습니다. 캡처하면 펜으로 톡 친 클릭이 보기 버튼이 아닌
@@ -668,6 +695,7 @@
 
     window.PenSketch = {
         initPad: (options) => Pad.init(options),
+        attachArea: (el) => Pad.attachArea(el),
         resetSession: () => Pad.resetSession(),
         showQuestion: (q, order, key) => Pad.showQuestion(q, order, key),
         collectAll: () => Pad.collectAll(),

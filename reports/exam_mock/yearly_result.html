@@ -127,6 +127,28 @@
         </div>
     </div>
 
+    <!-- 펜 필기 메뉴: 오른쪽 위 동그라미 버튼을 누르면 펼쳐집니다(터치 화면이거나 펜 입력이 감지될 때만 표시, ../js/pen_sketch.js).
+         선택 문항 상세의 지문·보기 위에 필기합니다. -->
+    <div class="sketch-fab-wrap" id="sketch-toolbar" hidden>
+        <button type="button" class="sketch-fab" data-sketch="menu" aria-expanded="false" aria-controls="sketch-menu" title="펜 필기 메뉴" aria-label="펜 필기 메뉴">
+            <i data-lucide="pen-line" style="width: 20px; height: 20px;"></i>
+        </button>
+        <div class="sketch-menu" id="sketch-menu" role="toolbar" aria-label="펜 필기 도구" hidden>
+            <button type="button" class="sketch-btn sketch-toggle" data-sketch="toggle" aria-pressed="false" title="펜 필기 켜기/끄기">
+                <span class="sketch-toggle-label">필기 꺼짐</span>
+            </button>
+            <span class="sketch-sep"></span>
+            <button type="button" class="sketch-btn" data-sketch="pen" data-color="ink" title="기본 펜" aria-label="기본 펜"><span class="sketch-dot dot-ink"></span></button>
+            <button type="button" class="sketch-btn" data-sketch="pen" data-color="red" title="빨간 펜" aria-label="빨간 펜"><span class="sketch-dot dot-red"></span></button>
+            <button type="button" class="sketch-btn" data-sketch="pen" data-color="blue" title="파란 펜" aria-label="파란 펜"><span class="sketch-dot dot-blue"></span></button>
+            <button type="button" class="sketch-btn" data-sketch="hl" title="형광펜" aria-label="형광펜"><span class="sketch-hl-mark"></span></button>
+            <button type="button" class="sketch-btn" data-sketch="eraser" title="지우개 (S펜 옆 버튼을 누른 채 그어도 지워집니다)" aria-label="지우개"><i data-lucide="eraser" style="width: 16px; height: 16px;"></i></button>
+            <span class="sketch-sep"></span>
+            <button type="button" class="sketch-btn" data-sketch="undo" title="되돌리기" aria-label="되돌리기"><i data-lucide="undo-2" style="width: 16px; height: 16px;"></i></button>
+            <button type="button" class="sketch-btn" data-sketch="clear" title="이 문항 필기 모두 지우기" aria-label="이 문항 필기 모두 지우기"><i data-lucide="trash-2" style="width: 16px; height: 16px;"></i></button>
+        </div>
+    </div>
+
     <!-- 비즈니스 로직 스크립트 -->
     <script src="../js/pen_sketch.js"></script>
     <script src="yearly_exam.js"></script>
