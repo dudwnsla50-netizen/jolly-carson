@@ -1877,6 +1877,12 @@ body[data-theme="light"] .recurrence-compare-wrap { border-bottom-color: #d8dee4
 .sketch-review-caret { display: inline-block; font-size: 0.7rem; transition: transform 0.15s ease; }
 .sketch-review:not(.is-collapsed) .sketch-review-caret { transform: rotate(90deg); }
 .sketch-review-stage[hidden], .sketch-review-zoom[hidden] { display: none; }
+.sketch-review-delete {
+    background: none; border: none; color: #f87171; font-size: 0.72rem; font-weight: 700;
+    font-family: inherit; cursor: pointer; min-height: 32px; padding: 0 0.3rem; margin-left: 0.2rem;
+}
+.sketch-review-delete:disabled { opacity: 0.5; cursor: default; }
+body[data-theme="light"] .sketch-review-delete { color: #d1242f; }
 .sketch-review-zoom {
     background: none; border: none; color: #a78bfa; font-size: 0.72rem; font-weight: 700;
     font-family: inherit; cursor: pointer; min-height: 32px; padding: 0 0.3rem;

@@ -823,6 +823,8 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
             self.submit_quiz(data)
         elif path == "/api/yearly-exam/submit":
             self.submit_yearly_exam(data)
+        elif path == "/api/yearly-exam/sketches/delete":
+            self.delete_yearly_exam_sketch(data)
         elif path == "/api/result-sketches/save":
             self.save_result_sketch(data)
         # === 단어장(Vocabulary) POST API 라우팅 ===
@@ -2745,6 +2747,26 @@ class JollyCarsonRequestHandler(SimpleHTTPRequestHandler):
                             (key, sketch_json))
                     conn.commit()
             self.send_json_response({"ok": True, "deleted": sketch_json is None})
+        except Exception as e:
+            traceback.print_exc()
+            self.send_error_response(500, f"Database error: {str(e)}")
+
+    def delete_yearly_exam_sketch(self, data):
+        """[설계 의도] 모의고사 풀이 중 남긴 펜 필기 중 한 문항분을 지웁니다(학습상세분석의 "내 풀이 필기" 삭제)."""
+        try:
+            history_id = int(data.get("history_id"))
+            question_num = int(data.get("question_num"))
+        except (TypeError, ValueError, AttributeError):
+            self.send_error_response(400, "Missing or invalid parameter (history_id, question_num)")
+            return
+        try:
+            with get_db_connection() as conn:
+                with get_db_cursor(conn) as cursor:
+                    execute_query(cursor,
+                        "DELETE FROM yearly_exam_sketches WHERE history_id = %s AND question_num = %s",
+                        (history_id, question_num))
+                    conn.commit()
+            self.send_json_response({"ok": True})
         except Exception as e:
             traceback.print_exc()
             self.send_error_response(500, f"Database error: {str(e)}")

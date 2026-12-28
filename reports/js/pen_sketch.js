@@ -657,8 +657,11 @@
     // ---------------------------------------------------------------
     const Viewer = {
         sketches: null,       // Promise<{ question_num: data }>
+        historyId: null,      // 서버에 저장된 응시 이력 id (필기 삭제에 사용)
+        gridEl: null,
 
         load(result) {
+            this.historyId = (result && (result.sketch_history_id || result.id)) || null;
             if (result && result.sketches && typeof result.sketches === 'object') {
                 this.sketches = Promise.resolve(result.sketches);
                 return this.sketches;
@@ -677,6 +680,7 @@
 
         // OMR 반응 보드의 칸 중 필기가 있는 문항에 표시를 붙입니다.
         markCells(gridEl) {
+            this.gridEl = gridEl || null;
             if (!this.sketches || !gridEl) return;
             this.sketches.then(map => {
                 gridEl.querySelectorAll('[data-qnum]').forEach(cell => {
@@ -713,6 +717,7 @@
                             <span>✏️ 내 풀이 필기</span>
                         </button>
                         <button type="button" class="sketch-review-zoom" hidden>크게 보기</button>
+                        <button type="button" class="sketch-review-delete" title="이 문항의 풀이 필기를 삭제합니다">삭제</button>
                     </div>
                     <div class="sketch-review-stage" hidden><div class="sketch-review-inner"></div></div>
                 `;
@@ -764,6 +769,19 @@
                     zoomBtn.textContent = zoomed ? '맞춰 보기' : '크게 보기';
                     layout();
                 });
+                const deleteBtn = wrap.querySelector('.sketch-review-delete');
+                deleteBtn.addEventListener('click', () => {
+                    if (!window.confirm(`${qnum}번 문항의 풀이 필기를 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
+                    deleteBtn.disabled = true;
+                    this.deleteSketch(qnum).then(ok => {
+                        if (!ok) {
+                            deleteBtn.disabled = false;
+                            alert('필기를 삭제하지 못했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.');
+                            return;
+                        }
+                        wrap.remove();
+                    });
+                });
                 toggleBtn.addEventListener('click', () => {
                     open = !open;
                     wrap.classList.toggle('is-collapsed', !open);
@@ -776,6 +794,28 @@
                 if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(stage);
             });
         }
+    };
+
+    // 결과 화면 "내 풀이 필기" 한 문항분 삭제: 서버 기록을 지우고, 화면에 들고 있던 필기·OMR 표시도 없앱니다.
+    Viewer.deleteSketch = function (qnum) {
+        const dropLocal = () => (this.sketches || Promise.resolve({})).then(map => {
+            delete map[qnum];
+            delete map[String(qnum)];
+            const cell = this.gridEl && this.gridEl.querySelector(`[data-qnum="${qnum}"]`);
+            if (cell) {
+                cell.classList.remove('has-sketch');
+                cell.title = cell.title.replace(' · 풀이 필기 있음', '');
+            }
+            return true;
+        });
+        const historyId = Number(this.historyId);
+        // 서버 이력이 없는 결과(제출 대기 중 등)는 화면에서만 지웁니다.
+        if (!historyId) return dropLocal();
+        return fetch('/api/yearly-exam/sketches/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ history_id: historyId, question_num: Number(qnum) })
+        }).then(res => res.ok ? dropLocal() : false).catch(() => false);
     };
 
     window.PenSketch = {
