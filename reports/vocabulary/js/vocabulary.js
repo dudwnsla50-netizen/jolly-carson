@@ -162,13 +162,40 @@ function handleRichEditorPaste(event) {
     if (text) insertTextAtCursor(text);
 }
 
+/**
+ * [설계 의도] Chrome은 contenteditable에서 줄을 합치거나 지울 때, 편집창의 글자색(흰색 등)을
+ * <span style="color: rgb(255, 255, 255)">처럼 글자에 직접 박아 넣습니다. 이 서식이 저장되면
+ * 라이트 테마에서 흰 배경에 흰 글씨가 되므로, 편집 중과 저장할 때 글자색·배경색·글꼴 서식을 지웁니다.
+ * (굵게·밑줄 등 의미 있는 서식과 이미지 크기는 그대로 둡니다.)
+ */
+function stripRichEditorInlineStyles(root) {
+    if (!root || !root.querySelectorAll) return;
+    const STRIP = ['color', 'background-color', 'background', 'font-family', 'font-size', 'line-height', 'letter-spacing', 'caret-color'];
+    root.querySelectorAll('[style]').forEach(node => {
+        if (node.tagName === 'IMG' || node.closest('.img-resize-wrap')) return;
+        STRIP.forEach(prop => node.style.removeProperty(prop));
+        if (!node.getAttribute('style').trim()) node.removeAttribute('style');
+    });
+    root.querySelectorAll('font[color]').forEach(node => node.removeAttribute('color'));
+}
+if (!window.__richEditorStyleGuard) {
+    window.__richEditorStyleGuard = true;
+    document.addEventListener('input', (e) => {
+        const editor = e.target && e.target.closest ? e.target.closest('.rich-editor') : null;
+        if (editor) stripRichEditorInlineStyles(editor);
+    });
+}
+
 function getRichEditorValue(elId) {
     const el = document.getElementById(elId);
     if (!el) return '';
 
     const hasImage = el.querySelector('img') !== null;
     const hasText = el.textContent.trim().length > 0;
-    return (hasImage || hasText) ? el.innerHTML : '';
+    if (!hasImage && !hasText) return '';
+    const clone = el.cloneNode(true);
+    stripRichEditorInlineStyles(clone);
+    return clone.innerHTML;
 }
 
 /**
